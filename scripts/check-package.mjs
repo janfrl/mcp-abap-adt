@@ -27,6 +27,7 @@ if (extraFile && existsSync(extraFile)) {
   }
 }
 
+// npm pack rather than pnpm pack: the package is published with npm, so this is its view of the contents.
 function packedFiles() {
   const output = execSync('npm pack --dry-run --json --ignore-scripts', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const plain = output.replaceAll(/\[[0-9;]*m/gu, '');

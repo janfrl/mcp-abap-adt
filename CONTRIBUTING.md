@@ -1,16 +1,18 @@
 # Contributing
 
+The repository uses pnpm (the version is pinned in `packageManager`); people who install the server keep using npm. pnpm refuses packages published less than a day ago, so a dependency update installs the day after it is made.
+
 ```bash
-npm install
-npm run check        # everything CI runs: build, tests, typecheck, lint, format, package check
-npm run build        # compile to dist/
-npm test             # unit tests, no SAP system needed
-npm run typecheck
-npm run lint         # oxlint, including type-aware rules
-npm run lint:fix
-npm run fmt          # oxfmt; fmt:check verifies without writing
-npm run inspect      # build, then the MCP Inspector web UI
-npm run inspect:cli  # same without a browser; examples in docs/debugging.md
+pnpm install
+pnpm run check        # everything CI runs: build, tests, typecheck, lint, format, package check
+pnpm run build        # compile to dist/
+pnpm test             # unit tests, no SAP system needed
+pnpm run typecheck
+pnpm run lint         # oxlint, including type-aware rules
+pnpm run lint:fix
+pnpm run fmt          # oxfmt; fmt:check verifies without writing
+pnpm run inspect      # build, then the MCP Inspector web UI
+pnpm run inspect:cli  # same without a browser; examples in docs/debugging.md
 ```
 
 ## Releasing
@@ -18,7 +20,7 @@ npm run inspect:cli  # same without a browser; examples in docs/debugging.md
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/), because the release is derived from them:
 
 ```bash
-npm run release          # changelogen: bump, update CHANGELOG.md, commit, tag
+pnpm run release         # changelogen: bump, update CHANGELOG.md, commit, tag
 git push --follow-tags
 npm publish
 ```
@@ -27,21 +29,21 @@ npm publish
 
 Publishing happens manually from the maintainer's machine with npm 2FA - deliberately: no long-lived automation token exists whose theft could publish in this package's name. Keep it that way, and keep 2FA on.
 
-`prepublishOnly` runs `npm run check` before npm uploads anything, so a publish passes the same gates as CI. The package check inspects what `npm pack` would ship: only `dist/`, README, LICENSE and package.json may be in it, and none of them may contain credential-looking tokens, private keys, local paths or real e-mail addresses. Patterns that must not appear in this public repository themselves - a company's system ids or hostnames - go into a local file, one regular expression per line, named by `PACKAGE_CHECK_PATTERNS`. CI runs the same check.
+`prepublishOnly` runs `pnpm run check` before npm uploads anything, so a publish passes the same gates as CI. The package check inspects what `npm pack` would ship: only `dist/`, README, LICENSE and package.json may be in it, and none of them may contain credential-looking tokens, private keys, local paths or real e-mail addresses. Patterns that must not appear in this public repository themselves - a company's system ids or hostnames - go into a local file, one regular expression per line, named by `PACKAGE_CHECK_PATTERNS`. CI runs the same check.
 
-changelogen bumps only package.json. `server.json`, the MCP registry manifest, and `package-lock.json` each carry the version twice; scripts/release.mjs syncs both into the same release commit and re-points the tag, because each went stale for several releases while this was left to hand.
+changelogen bumps only package.json. `server.json`, the MCP registry manifest, carries the version twice; scripts/release.mjs syncs it into the same release commit and re-points the tag, because it went stale for several releases while this was left to hand.
 
 The `changelog.types` map in `package.json` hides `test`, `style` and `ci` commits: they cannot change anything for someone installing the package, so they do not belong in its changelog. Breaking changes are collected into their own section regardless of type, from either a `!` marker or a `BREAKING CHANGE:` footer.
 
 Two dependencies are deliberately held back, so a routine "everything to latest" pass does not undo them. `@types/node` tracks the oldest supported Node (the `engines` floor of 22.19) rather than the newest that exists: typing against a newer major would let the compiler accept APIs that are missing at runtime on that floor. `c12` stays on its 3.x line because 4.x is still a prerelease.
 
-The inspector is run through `npx` rather than installed: it pulls in React, Vite and around twenty other packages that CI would otherwise download on every matrix job for a tool CI never uses. The major version is pinned in the script, because the argument order changed between its 1.x and 2.x lines.
+The inspector is run through `pnpm dlx` rather than installed: it pulls in React, Vite and around twenty other packages that CI would otherwise download on every matrix job for a tool CI never uses. The major version is pinned in the script, because the argument order changed between its 1.x and 2.x lines.
 
 The unit tests mock HTTP and the keychain, so they run anywhere. The integration suite talks to a real system and is opt-in:
 
 ```bash
-RUN_INTEGRATION=1 npm test               # bash
-$env:RUN_INTEGRATION='1'; npm test       # PowerShell
+RUN_INTEGRATION=1 pnpm test               # bash
+$env:RUN_INTEGRATION='1'; pnpm test       # PowerShell
 ```
 
 Set `INTEGRATION_SYSTEM` to target a specific configured system.

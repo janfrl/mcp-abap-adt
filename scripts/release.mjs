@@ -2,8 +2,9 @@
 // changelog; this wrapper then folds every other copy of the version into the
 // same release commit, because changelogen only touches package.json.
 //
-// server.json (the MCP registry manifest) and package-lock.json each carry the
-// version twice. Both went stale for several releases while that was left to hand.
+// server.json, the MCP registry manifest, carries the version twice and went
+// stale for several releases while that was left to hand. pnpm-lock.yaml
+// holds no version of the package itself, so it needs nothing.
 //
 // Everything here happens locally before any push, which is what makes the
 // amend and the tag move safe.
@@ -30,12 +31,11 @@ function sync(file, version, paths) {
   return changed;
 }
 
-run('npx changelogen --release --clean');
+run('pnpm exec changelogen --release --clean');
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const synced = [
   sync('server.json', version, [['version'], ['packages', 0, 'version']]) && 'server.json',
-  sync('package-lock.json', version, [['version'], ['packages', '', 'version']]) && 'package-lock.json',
 ].filter(Boolean);
 
 if (synced.length === 0) {

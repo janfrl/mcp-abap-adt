@@ -94,8 +94,8 @@ On Windows, quit your MCP clients before updating: a running server keeps a file
 ```bash
 git clone https://github.com/janfrl/mcp-abap-adt
 cd mcp-abap-adt
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 Then point your client at `node` with the absolute path to `dist/index.js`.

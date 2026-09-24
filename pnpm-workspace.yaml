@@ -1,0 +1,4 @@
+# Both ship prebuilt binaries; their install scripts only rebuild what is already there.
+allowBuilds:
+  '@zowe/secrets-for-zowe-sdk': false
+  fsevents: false

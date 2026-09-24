@@ -18,15 +18,15 @@ The messages travel on two channels. They go to stderr, and they go to your MCP 
 ## Driving the server directly with the MCP Inspector
 
 ```bash
-npm run inspect
+pnpm run inspect
 ```
 
-That builds first and opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector)'s web UI against the freshly built server. `npm run inspect:cli` does the same without a browser, which is handy for a quick check:
+That builds first and opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector)'s web UI against the freshly built server. `pnpm run inspect:cli` does the same without a browser, which is handy for a quick check:
 
 ```bash
-npm run inspect:cli -- --method tools/list
-npm run inspect:cli -- --method tools/call --tool-name ListSystems
-npm run inspect:cli -- --method tools/call --tool-name GetProgram --tool-arg program_name=RSABAPPROGRAM
+pnpm run inspect:cli -- --method tools/list
+pnpm run inspect:cli -- --method tools/call --tool-name ListSystems
+pnpm run inspect:cli -- --method tools/call --tool-name GetProgram --tool-arg program_name=RSABAPPROGRAM
 ```
 
 Both pick up the config file from the working directory, so run them from the project root.
@@ -34,5 +34,5 @@ Both pick up the config file from the working directory, so run them from the pr
 The inspector spawns the server the same way a real MCP client does, **including the reduced set of environment variables**. That makes it a faithful reproduction rather than a friendlier environment: whatever fails in your client fails here too. Variables go in the same way a client would pass them:
 
 ```bash
-npm run inspect:cli -- -e SAP_DEFAULT_SYSTEM=dev --method tools/call --tool-name GetProgram --tool-arg program_name=RSABAPPROGRAM
+pnpm run inspect:cli -- -e SAP_DEFAULT_SYSTEM=dev --method tools/call --tool-name GetProgram --tool-arg program_name=RSABAPPROGRAM
 ```

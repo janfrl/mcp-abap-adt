@@ -16,23 +16,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
 
       # Correctness first: a formatting nit must not mask a broken build or a
       # failing test, which is exactly what hid the Windows results once.
-      - run: npm run build
-      - run: npm test
-      - run: npm run typecheck
+      - run: pnpm run build
+      - run: pnpm test
+      - run: pnpm run typecheck
 
       # Style gates last, and each still runs even if an earlier one failed, so
       # one red run reports every problem instead of only the first.
-      - run: npm run lint
+      - run: pnpm run lint
         if: '!cancelled()'
-      - run: npm run fmt:check
+      - run: pnpm run fmt:check
         if: '!cancelled()'
-      - run: npm run check:package
+      - run: pnpm run check:package
         if: '!cancelled()'

@@ -28,10 +28,10 @@ import type { ToolResult } from '../../src/lib/result.js';
 
 /**
  * These tests talk to a real SAP system using the ambient configuration.
- * They are opt-in so that `npm test` stays green without SAP access:
+ * They are opt-in so that `pnpm test` stays green without SAP access:
  *
- *   RUN_INTEGRATION=1 npm test          (bash)
- *   $env:RUN_INTEGRATION='1'; npm test  (PowerShell)
+ *   RUN_INTEGRATION=1 pnpm test         (bash)
+ *   $env:RUN_INTEGRATION='1'; pnpm test (PowerShell)
  *
  * Set INTEGRATION_SYSTEM to target a specific configured system.
  */
