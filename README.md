@@ -85,6 +85,8 @@ If you already use the **SAP Fiori tools** VS Code extension and saved your syst
 npm install -g @janfr/mcp-abap-adt   # run it again later to update to the newest version
 ```
 
+On Windows, quit your MCP clients before updating: a running server keeps a file open that the update has to replace.
+
 **Alternative: npx.** `npx -y @janfr/mcp-abap-adt` as the client command needs no installation and fetches the latest version on every start. That convenience means whatever is published under this name runs on your machine unseen, and this server holds your SAP credentials — [the security model](docs/security.md#installing-globally-or-through-npx) explains the trade-off. Pinning a version (`@janfr/mcp-abap-adt@<version>`) closes the gap at the cost of editing every client to update.
 
 **From source**, for development:
@@ -369,6 +371,8 @@ mcp-abap-adt doctor
 ```
 
 Reachability is probed without authentication, so running it never touches a failed-logon counter. Add `--login` for exactly one real logon attempt per system when you want the password itself verified. Inside a chat, `ListSystems` answers the configuration half of the same questions.
+
+**`npm install -g` fails with EBUSY** — an MCP client still runs the server, which keeps the keychain module open. Quit Claude Desktop and any other client, then run the install again; npm leaves the old version in place until it succeeds.
 
 **The client says the server could not be started** — the client cannot find the `mcp-abap-adt` command. On Windows, Claude Desktop finds globally installed npm commands; if another client does not, use the full path instead: the folder that `npm prefix -g` prints, plus `\mcp-abap-adt.cmd`. Or switch that client to `npx`.
 
