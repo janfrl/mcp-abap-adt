@@ -330,6 +330,23 @@ describe('ExecuteQuery', () => {
       expect(options[0].timeoutMs).toBe(120_000);
     });
 
+    it('applies the same floor and override to GetTableContents', async () => {
+      const { connection, options } = recordingConnection(30_000);
+
+      await handleGetTableContents(connection, { table_name: 't000' });
+      await handleGetTableContents(connection, { table_name: 't000', timeoutMs: 300_000 });
+
+      expect(options.map((entry) => entry.timeoutMs)).toEqual([60_000, 300_000]);
+    });
+
+    it('passes a time budget through to GetWhereUsed', async () => {
+      const { connection, options } = recordingConnection(30_000);
+
+      await handleGetWhereUsed(connection, { object_type: 'class', object_name: 'ZCL_FOO', timeoutMs: 240_000 });
+
+      expect(options.map((entry) => entry.timeoutMs)).toEqual([240_000]);
+    });
+
     it('lets the call itself decide, in both directions', async () => {
       const { connection, options } = recordingConnection(30_000);
 

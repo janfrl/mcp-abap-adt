@@ -323,6 +323,7 @@ export async function handleGetAtcFindings(
     object_name: string;
     check_variant?: string;
     max_findings?: number;
+    timeoutMs?: number;
   },
 ): Promise<ToolResult> {
   try {
@@ -340,6 +341,7 @@ export async function handleGetAtcFindings(
     }
 
     await assertVariantIsOffered(connection, variant);
+    const { timeoutMs } = args;
 
     const uri = OBJECT_URI[args.object_type](args.object_name);
     const maxFindings = args.max_findings ?? 100;
@@ -349,6 +351,7 @@ export async function handleGetAtcFindings(
       method: 'POST',
       query: { checkVariant: variant },
       headers: { Accept: 'text/plain, */*' },
+      timeoutMs,
     });
     const worklistId = worklist.data.trim();
     if (!worklistId) {
@@ -376,6 +379,7 @@ export async function handleGetAtcFindings(
       query: { worklistId },
       body,
       headers: { 'Content-Type': 'application/xml', Accept: 'application/xml, application/*' },
+      timeoutMs,
     });
     const { stats, failures } = parseRunInfos(run.data);
 
@@ -392,6 +396,7 @@ export async function handleGetAtcFindings(
     const findings = await connection.request(`/sap/bc/adt/atc/worklists/${encodeURIComponent(worklistId)}`, {
       method: 'GET',
       headers: { Accept: 'application/atc.worklist.v1+xml' },
+      timeoutMs,
     });
 
     const objects = parseWorklist(findings.data);

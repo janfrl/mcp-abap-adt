@@ -15,6 +15,8 @@ Dialect notes, since this is ABAP SQL and not the SQL you may expect: exactly on
 
 Every result ends with the database execution time SAP reports, so a slow answer can be told apart from a slow network. A single heavy query can be given more time with `timeoutMs` on the call (up to 10 minutes); a generally slow system gets a higher budget for every tool with `mcp-abap-adt config systems.<name>.timeoutMs 120000`.
 
+`GetTableContents` takes the same `timeoutMs`, with the same floor of one minute, since it reads through the same endpoint.
+
 Nothing here can write — SAP itself turns anything but a query into a syntax error, and the server checks again on top. Every query runs under the SAP authorisations of the configured user, which remains the real boundary on what can be read. `"allowFreeSql": false` forbids ad-hoc queries per system, with a caveat worth reading first: [the security model](security.md#read-only-by-design) explains why that setting makes a model read more data, not less.
 
 ## `CheckSyntax`
@@ -34,6 +36,8 @@ SAP reports the first syntax error it hits and stops, as the editor does; warnin
 
 A hit inside a method carries its type in the URI fragment rather than on the object element; the server reads it from there, so method-level usages come back typed like every other.
 
+For a very widely used object the lookup itself can take long; `timeoutMs` on the call raises the budget for that one call.
+
 ## `GetAtcFindings`
 
 `GetAtcFindings` runs the ABAP Test Cockpit against one object and returns its findings with priority, line, the sub-object they sit in, the check that fired and its message. That is a different question from `CheckSyntax`: syntax says whether code compiles, ATC says whether it obeys the rules this system has decided to enforce — which a model cannot know from training data.
@@ -51,6 +55,8 @@ Three outcomes are deliberately kept apart, because conflating them is how a mod
 - **Not checked** — ATC returned no result for it at all. The name may not exist, or the object lies outside the variant's scope; SAP standard code usually does. This is reported as its own answer, never as "no findings".
 
 A run that did not complete is announced on the first line as a tool failure, ahead of any count, and findings from the checks that did run are still reported below it.
+
+`timeoutMs` raises the budget for the run of one call.
 
 Two limits worth knowing: ATC generally only has rules for custom code, so SAP standard objects tend to come back with nothing; and `max_findings` is enforced by this server, because the `maximumVerdicts` that ADT sends was observed not to cap anything.
 

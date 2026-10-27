@@ -1,10 +1,11 @@
 import type { SapConnection } from '../connection/SapConnection.js';
 import { compactDataPreview } from '../lib/dataPreview.js';
+import { QUERY_TIMEOUT_FLOOR_MS } from './handleExecuteQuery.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
 export async function handleGetTableContents(
   connection: SapConnection,
-  args: { table_name: string; max_rows?: number },
+  args: { table_name: string; max_rows?: number; timeoutMs?: number },
 ): Promise<ToolResult> {
   try {
     const tableName = args.table_name.toUpperCase();
@@ -18,6 +19,7 @@ export async function handleGetTableContents(
       body: `SELECT * FROM ${tableName}`,
       query: { rowNumber: args.max_rows ?? 100 },
       headers: { 'Content-Type': 'text/plain', Accept: 'application/xml, text/plain, */*' },
+      timeoutMs: args.timeoutMs ?? Math.max(connection.config.timeoutMs, QUERY_TIMEOUT_FLOOR_MS),
     });
     return return_text(compactDataPreview(response.data));
   } catch (error) {

@@ -345,7 +345,7 @@ Every tool below takes an optional **`system`** argument naming a configured sys
 | `GetInclude` | Include source | `include_name` |
 | `GetStructure` | DDIC structure | `structure_name` |
 | `GetTable` | Table structure | `table_name` |
-| `GetTableContents` | All columns of a table, as CSV | `table_name`, `max_rows` (default 100, max 5000) |
+| `GetTableContents` | All columns of a table, as CSV | `table_name`, `max_rows` (default 100, max 5000), `timeoutMs` |
 | `GetSystemInfo` | Release and installed software component versions (CVERS) | — |
 | `GetPackage` | Package contents | `package_name` |
 | `GetTypeInfo` | Domain or data element | `type_name` |
@@ -355,8 +355,8 @@ Every tool below takes an optional **`system`** argument naming a configured sys
 | `GetBehaviorDefinition` | RAP behavior definition (needs ~NW 7.54 / S/4HANA) | `behavior_definition_name` |
 | `GetServiceDefinition` | RAP service definition (needs ~NW 7.54 / S/4HANA) | `service_definition_name` |
 | `CheckSyntax` | Non-activating syntax check of source text you supply | `object_type`, `object_name`, `source` |
-| `GetWhereUsed` | Where-used list for a program, class, interface, table, or CDS view | `object_type`, `object_name`, `max_results` (default 100, max 1000) |
-| `GetAtcFindings` | ABAP Test Cockpit findings for one object | `object_type`, `object_name`, `check_variant` (default: the system's), `max_findings` (default 100, max 1000) |
+| `GetWhereUsed` | Where-used list for a program, class, interface, table, or CDS view | `object_type`, `object_name`, `max_results` (default 100, max 1000), `timeoutMs` |
+| `GetAtcFindings` | ABAP Test Cockpit findings for one object | `object_type`, `object_name`, `check_variant` (default: the system's), `max_findings` (default 100, max 1000), `timeoutMs` |
 
 Nothing here can write. `ExecuteQuery` accepts a single SELECT in ABAP SQL (no `LIMIT`, use `maxRows`), and every query runs under the SAP authorisations of the configured user, which remains the real boundary on what can be read.
 

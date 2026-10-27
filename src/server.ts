@@ -59,6 +59,17 @@ const systemArgument = {
     .describe('Name of a configured SAP system (see ListSystems). Uses the default system when omitted.'),
 };
 
+/** For the tools that can legitimately run for minutes. */
+function timeoutArgument(defaultNote: string) {
+  return z
+    .number()
+    .int()
+    .min(1000)
+    .max(600_000)
+    .optional()
+    .describe(`Time budget for this call in milliseconds. ${defaultNote}`);
+}
+
 interface ToolDefinition {
   name: string;
   description: string;
@@ -139,6 +150,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     {
       table_name: z.string().describe('Name of the ABAP table'),
       max_rows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100).describe('Maximum number of rows to retrieve'),
+      timeoutMs: timeoutArgument('Defaults to at least 60000. Raise it for large tables.'),
     },
     handleGetTableContents,
   ),
@@ -154,16 +166,10 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         .string()
         .describe("The SELECT statement, for example: SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"),
       maxRows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100).describe('Maximum number of rows to return'),
-      timeoutMs: z
-        .number()
-        .int()
-        .min(1000)
-        .max(600_000)
-        .optional()
-        .describe(
-          'Time budget for this query in milliseconds. Defaults to at least 60000, ' +
-            'since queries run longer than metadata reads. Raise it for heavy joins or LIKE scans.',
-        ),
+      timeoutMs: timeoutArgument(
+        'Defaults to at least 60000, since queries run longer than metadata reads. ' +
+          'Raise it for heavy joins or LIKE scans.',
+      ),
     },
     handleExecuteQuery,
   ),
@@ -277,6 +283,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         .max(MAX_USAGE_LIMIT)
         .default(100)
         .describe('Maximum number of usages to list. The real total is always reported, even when cut.'),
+      timeoutMs: timeoutArgument('Defaults to the system timeout. Raise it for widely used objects.'),
     },
     handleGetWhereUsed,
   ),
@@ -312,6 +319,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         .max(MAX_FINDING_LIMIT)
         .default(100)
         .describe('Maximum number of findings ATC should report (maximumVerdicts)'),
+      timeoutMs: timeoutArgument('Defaults to the system timeout. Raise it for large objects or heavy variants.'),
     },
     handleGetAtcFindings,
     { leavesTrace: true },

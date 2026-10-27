@@ -128,7 +128,7 @@ function formatUsageReferences(result: UsageResult, limit: number): string {
  */
 export async function handleGetWhereUsed(
   connection: SapConnection,
-  args: { object_type: UsageObjectType; object_name: string; max_results?: number },
+  args: { object_type: UsageObjectType; object_name: string; max_results?: number; timeoutMs?: number },
 ): Promise<ToolResult> {
   try {
     const uri = OBJECT_URI[args.object_type](args.object_name);
@@ -142,6 +142,7 @@ export async function handleGetWhereUsed(
       query: { uri },
       body,
       headers: { 'Content-Type': 'application/*', Accept: 'application/*' },
+      timeoutMs: args.timeoutMs,
     });
 
     const result = parseUsageReferences(response.data);

@@ -28,7 +28,7 @@ export function assertSelectOnly(query: string): void {
 }
 
 /** Queries run longer than metadata reads; grant them at least this much. */
-const QUERY_TIMEOUT_FLOOR_MS = 60_000;
+export const QUERY_TIMEOUT_FLOOR_MS = 60_000;
 
 export async function handleExecuteQuery(
   connection: SapConnection,
