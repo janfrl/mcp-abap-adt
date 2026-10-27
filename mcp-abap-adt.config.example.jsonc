@@ -3,6 +3,11 @@
   "defaultSystem": "dev",
   "importFioriSystems": false,
 
+  // Optional restrictions, see docs/rules.md. Production systems are blocked by default.
+  "roles": {
+    "qa": { "tables": { "deny": ["USR*"] } }
+  },
+
   "systems": {
     // Password in the OS keychain: mcp-abap-adt store-credentials --system dev
     "dev": {
@@ -16,7 +21,9 @@
       "url": "https://qas.example.com:44300",
       "client": "200",
       "username": "DEVELOPER",
-      "passwordEnv": "SAP_QAS_PASSWORD"
+      "passwordEnv": "SAP_QAS_PASSWORD",
+      "role": "qa",
+      "tools": { "deny": ["ExecuteQuery"] }
     },
 
     // Self-signed certificate; company CAs need nothing, the OS trust store is used.

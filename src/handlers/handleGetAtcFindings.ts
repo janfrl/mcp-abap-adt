@@ -1,9 +1,11 @@
 import convert from 'xml-js';
 
+import type { EffectiveRules } from '../config/schema.js';
 import type { SapConnection } from '../connection/SapConnection.js';
 import { uriFragmentFields } from '../lib/adtUri.js';
 import { asArray } from '../lib/dataPreview.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
+import { atcVariantRefusal, UNRESTRICTED } from '../policy/rules.js';
 
 export type AtcObjectType = 'program' | 'class' | 'interface' | 'function_group' | 'table' | 'cds_view';
 
@@ -325,9 +327,13 @@ export async function handleGetAtcFindings(
     max_findings?: number;
     timeoutMs?: number;
   },
+  rules: EffectiveRules = UNRESTRICTED,
 ): Promise<ToolResult> {
   try {
     const requested = args.check_variant?.trim();
+    // Checked before any request, so a refused variant costs the system nothing.
+    const refusal = requested ? atcVariantRefusal(rules, requested, connection.name) : undefined;
+    if (refusal) throw new Error(refusal);
     // Only read the customizing when there is a default to resolve; a caller
     // who named a variant should not pay for a request they do not need.
     const customizing = requested ? undefined : await readAtcCustomizing(connection);
@@ -338,6 +344,11 @@ export async function handleGetAtcFindings(
           'default to fall back on. Pass check_variant with the name of an ATC check variant configured ' +
           'on this system.',
       );
+    }
+
+    if (!requested) {
+      const defaultRefusal = atcVariantRefusal(rules, variant, connection.name);
+      if (defaultRefusal) throw new Error(`The system default ${variant} is not allowed. ${defaultRefusal}`);
     }
 
     await assertVariantIsOffered(connection, variant);

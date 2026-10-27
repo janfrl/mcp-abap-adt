@@ -1,13 +1,14 @@
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse, serialize } from 'rc9';
+
+import { userConfigDir } from '../config/paths.js';
 
 export const RC_FILE = '.mcp-abap-adtrc';
 
 /** The same resolution rc9 uses when c12 reads the file back. */
 export function defaultRcDir(): string {
-  return process.env.XDG_CONFIG_HOME || homedir();
+  return userConfigDir();
 }
 
 export function rcPathIn(dir: string): string {

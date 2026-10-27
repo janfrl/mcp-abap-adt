@@ -65,11 +65,13 @@ function readCliOverrides(values: Record<string, unknown>): {
 
 const USAGE = `Usage: mcp-abap-adt <command>
 
-  setup              Add systems from a list and store the password
+  setup              Add a team file of systems and store the password
   add                Add one system
   remove             Remove a system
   default            Show or set the default system
   config             Show or change the configuration
+  sources            List, refresh or remove the team files
+  policy             Show the rules in effect
   store-credentials  Store or change a password
   doctor             Check the setup
   version            Show the installed version
@@ -82,6 +84,8 @@ const COMMANDS = [
   'delete',
   'default',
   'config',
+  'sources',
+  'policy',
   'store-credentials',
   'doctor',
   'version',
@@ -115,6 +119,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
       unset: { type: 'boolean' },
+      sources: { type: 'string' },
     },
     allowPositionals: true,
     strict: false,
@@ -122,6 +127,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   loadPackageEnvFile();
   const configFile = values.config as string | undefined;
+  const sourcesDir = values.sources as string | undefined;
 
   // A subcommand means this is an interactive run, not an MCP session.
   if (positionals[0] === 'setup') {
@@ -130,6 +136,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       from: values.from as string | undefined,
       username: values.username as string | undefined,
       skipCredentials: values['skip-credentials'] === true,
+      name: values.name as string | undefined,
     });
     return;
   }
@@ -155,7 +162,19 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   if (positionals[0] === 'doctor') {
     const { doctor } = await import('./cli/doctor.js');
-    process.exitCode = await doctor({ configFile, login: values.login === true });
+    process.exitCode = await doctor({ configFile, sourcesDir, login: values.login === true });
+    return;
+  }
+
+  if (positionals[0] === 'sources') {
+    const { sources } = await import('./cli/sources.js');
+    process.exitCode = await sources({ action: positionals[1], name: positionals[2], sourcesDir });
+    return;
+  }
+
+  if (positionals[0] === 'policy') {
+    const { policy } = await import('./cli/policy.js');
+    process.exitCode = await policy({ configFile, sourcesDir });
     return;
   }
 
@@ -207,7 +226,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   const { overrides, errors: argErrors } = readCliOverrides(values);
-  const loaded = await loadAppConfig({ configFile, overrides });
+  const loaded = await loadAppConfig({ configFile, overrides, sourcesDir });
   // Argument errors join the configuration's own, or ListSystems would report
   // only the consequence ("no system is configured") and never the cause. A
   // client shows stderr to nobody, so logging them there is not enough.

@@ -17,6 +17,8 @@ Every result ends with the database execution time SAP reports, so a slow answer
 
 `GetTableContents` takes the same `timeoutMs`, with the same floor of one minute, since it reads through the same endpoint.
 
+Where a system has [table rules](rules.md#table-rules-and-free-sql), every table a query names after `FROM` or `JOIN` has to pass them, and a query whose tables cannot be told reliably is refused rather than run.
+
 Nothing here can write — SAP itself turns anything but a query into a syntax error, and the server checks again on top. Every query runs under the SAP authorisations of the configured user, which remains the real boundary on what can be read. `"allowFreeSql": false` forbids ad-hoc queries per system, with a caveat worth reading first: [the security model](security.md#read-only-by-design) explains why that setting makes a model read more data, not less.
 
 ## `CheckSyntax`
@@ -56,7 +58,7 @@ Three outcomes are deliberately kept apart, because conflating them is how a mod
 
 A run that did not complete is announced on the first line as a tool failure, ahead of any count, and findings from the checks that did run are still reported below it.
 
-`timeoutMs` raises the budget for the run of one call.
+Where [`atcVariants`](rules.md#atc-check-variants) restricts the variants, a variant that is not allowed is refused before anything reaches the system, and so is a system default that may not run. `timeoutMs` raises the budget for the run of one call.
 
 Two limits worth knowing: ATC generally only has rules for custom code, so SAP standard objects tend to come back with nothing; and `max_findings` is enforced by this server, because the `maximumVerdicts` that ADT sends was observed not to cap anything.
 

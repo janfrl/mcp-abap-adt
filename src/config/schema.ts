@@ -9,6 +9,76 @@ import { z } from 'zod';
 export const AUTH_TYPES = ['basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
 
+export function formatIssues(error: { issues: Array<{ path: PropertyKey[]; message: string }> }): string {
+  return error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ');
+}
+
+/**
+ * The roles every configuration knows, from least to most sensitive. Further
+ * ones are defined by naming them under `roles`; only production is blocked
+ * by default.
+ */
+export const STANDARD_ROLES = ['sandbox', 'development', 'qa', 'production'] as const;
+
+/** A role name has to survive the rc file format, which nests on dots. */
+export const RoleNameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z][a-z0-9_-]*$/u, 'a role name is lower-case letters, digits, _ or -, starting with a letter');
+
+export type Role = string;
+
+/**
+ * A list of names. An rc file has no arrays worth writing by hand, so a
+ * comma-separated string counts as a list too.
+ */
+const NameListSchema = z.preprocess(
+  (value) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : value,
+  z.array(z.string().trim().min(1)),
+);
+
+const AllowDenySchema = z.strictObject({ allow: NameListSchema.optional(), deny: NameListSchema.optional() });
+
+/**
+ * Restrictions that can be set for all systems, per role and per system.
+ * Lists add up across these levels: a deny anywhere denies, and a name has to
+ * pass every allow list that exists.
+ */
+export const RulesSchema = z.strictObject({
+  /** Refuses every tool call on the system. */
+  blocked: z.boolean().optional(),
+  /** Tool names. A tool disabled for every system is not offered at all. */
+  tools: AllowDenySchema.optional(),
+  /** Table and view names for GetTableContents and ExecuteQuery; `*` matches any run of characters. */
+  tables: AllowDenySchema.optional(),
+  /** ATC check variants GetAtcFindings may run: only those on allow, where there is one, and none on deny. */
+  atcVariants: AllowDenySchema.optional(),
+});
+
+export type Rules = z.infer<typeof RulesSchema>;
+
+export const RolesSchema = z.record(RoleNameSchema, RulesSchema);
+
+export type RoleRules = z.infer<typeof RolesSchema>;
+
+export const AuditConfigSchema = z.strictObject({
+  enabled: z.boolean().default(false),
+  /** Directory for the monthly log files; defaults to .mcp-abap-adt/audit in the user's config directory. */
+  dir: z.string().min(1).optional(),
+});
+
+const ClientSchema = z
+  .union([z.string(), z.number().int().nonnegative()])
+  .transform(String)
+  .refine((value) => /^\d{3}$/.test(value), 'client must be a three digit SAP client, e.g. "100"');
+
 export const SystemConfigSchema = z.object({
   /** Base URL of the SAP system, e.g. https://vhcalnplci.dummy.nodomain:44300 */
   // A user:password@ part would be echoed by ListSystems and doctor, which
@@ -32,11 +102,7 @@ export const SystemConfigSchema = z.object({
    * 010 and 000 stay strings. A number that is not three digits still fails
    * below rather than being padded into a different client.
    */
-  client: z
-    .union([z.string(), z.number().int().nonnegative()])
-    .transform(String)
-    .refine((value) => /^\d{3}$/.test(value), 'client must be a three digit SAP client, e.g. "100"')
-    .optional(),
+  client: ClientSchema.optional(),
   /** Two letter logon language, e.g. "EN". */
   language: z.string().min(1).optional(),
   authType: z.enum(AUTH_TYPES).default('basic'),
@@ -60,10 +126,19 @@ export const SystemConfigSchema = z.object({
   // join legitimately crosses 30s, and the cost of the higher ceiling is only
   // paid when a host hangs - failures still arrive as fast as ever.
   timeoutMs: z.number().int().positive().default(60_000),
+  /** A standard role or one defined under `roles`. Production systems are blocked unless opened deliberately. */
+  role: RoleNameSchema.optional(),
+  blocked: RulesSchema.shape.blocked,
+  tools: RulesSchema.shape.tools,
+  tables: RulesSchema.shape.tables,
+  atcVariants: RulesSchema.shape.atcVariants,
 });
 
 export type SystemConfig = z.infer<typeof SystemConfigSchema>;
 export type SystemConfigInput = z.input<typeof SystemConfigSchema>;
+
+/** The fields of a system entry that restrict it; in a team file they are binding. */
+export const RULE_FIELDS = ['role', 'blocked', 'tools', 'tables', 'atcVariants', 'allowFreeSql'] as const;
 
 export const AppConfigFileSchema = z.object({
   /** Name of the system used when a tool call omits the `system` argument. */
@@ -75,15 +150,107 @@ export const AppConfigFileSchema = z.object({
    * take down the whole configuration.
    */
   systems: z.record(z.string(), z.unknown()).default({}),
+  // Validated on their own as well: a typo in a rule must block, not cost every system.
+  rules: z.unknown().optional(),
+  roles: z.unknown().optional(),
+  audit: z.unknown().optional(),
+  /** Only meaningful in a team file, where it holds the rules that bind. */
+  policy: z.unknown().optional(),
 });
 
 export type AppConfigFile = z.input<typeof AppConfigFileSchema>;
 
+/** A system a team file restricts, recognised by its URL and client rather than by its local name. */
+export const PolicySystemSchema = RulesSchema.extend({
+  url: z.url(),
+  client: ClientSchema.optional(),
+  role: RoleNameSchema.optional(),
+  /** `false` switches ExecuteQuery off, as it does in a configuration. */
+  allowFreeSql: z.boolean().optional(),
+});
+
+export type PolicySystem = z.infer<typeof PolicySystemSchema>;
+
+/** The `policy` section of a team file: rules that local settings cannot loosen. */
+export const TeamPolicySchema = z.strictObject({
+  rules: RulesSchema.optional(),
+  roles: RolesSchema.optional(),
+  /** Blocks every system that matches none of the team file's systems. */
+  blockUnlistedSystems: z.boolean().default(false),
+  /** Switches the audit log on for everyone. */
+  audit: z.boolean().default(false),
+});
+
+/** The rules of one team file: its `policy` section plus the rule fields of its systems. */
+export interface TeamPolicy extends z.infer<typeof TeamPolicySchema> {
+  /** The team file's name, which every refusal it causes names. */
+  name: string;
+  systems: Record<string, PolicySystem>;
+}
+
+/**
+ * A team file as `setup --from` keeps it, one per source. Its connection
+ * settings give way to local ones, its rules bind. Nothing but setup and
+ * `sources refresh` writes it, so anything unexpected in it is an error.
+ */
+export const SourceFileSchema = z.strictObject({
+  /** Path or https URL it came from, so `sources refresh` can fetch it again; absent when not recorded. */
+  source: z.string().optional(),
+  /** When it was first set up; of two team files defining the same system, the older one wins. */
+  added: z.string().optional(),
+  defaultSystem: z.string().optional(),
+  importFioriSystems: z.boolean().optional(),
+  systems: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+  policy: TeamPolicySchema.optional(),
+});
+
+export type SourceFile = z.infer<typeof SourceFileSchema>;
+
 /** Where a system's definition came from. Reported by ListSystems. */
-export type SystemOrigin = 'config-file' | 'environment' | 'fiori-tools';
+export type SystemOrigin = 'config-file' | 'environment' | 'fiori-tools' | 'team-file';
+
+/** What a restriction was set by, named in every refusal: the configuration, or `team:<name>` for a team file. */
+export type RuleSource = 'configuration' | `team:${string}`;
+
+/** The restrictions in effect for one system, all levels and the team files combined. */
+export interface EffectiveRules {
+  role?: Role;
+  /** Why the system is blocked; absent when it is not. */
+  blocked?: string;
+  /** Disabled tool names, each with what disabled it. */
+  disabledTools: Record<string, RuleSource>;
+  tables: {
+    allow: Array<{ patterns: string[]; source: RuleSource }>;
+    deny: Array<{ patterns: string[]; source: RuleSource }>;
+  };
+  atcVariants: Record<'allow' | 'deny', Array<{ variants: string[]; source: RuleSource }>>;
+}
 
 export interface ResolvedSystem extends SystemConfig {
   origin: SystemOrigin;
+  /** The team file that defines the system, when it comes from one. */
+  teamFile?: string;
+  /** Set by the loader; a system without it is unrestricted. */
+  rules?: EffectiveRules;
+}
+
+export interface AuditSettings {
+  enabled: boolean;
+  dir: string;
+  /** Required by a team file: a call that cannot be logged is refused. */
+  required: boolean;
+}
+
+export interface TeamFileInfo {
+  name: string;
+  path: string;
+  /** Where it came from; absent when not recorded. */
+  source?: string;
+  added?: string;
+  /** The systems it defines, by their names in it. */
+  systems: string[];
+  /** Why the file could not be used; every system is blocked then. */
+  error?: string;
 }
 
 /** A non-fatal configuration problem, surfaced through ListSystems and stderr. */
@@ -102,6 +269,9 @@ export interface ResolvedAppConfig {
   sources: string[];
   /** The layers with their raw settings, highest precedence first. */
   layers?: ConfigLayer[];
+  /** The directory team files are kept in, and the ones found there, oldest first. */
+  teamFiles?: { dir: string; files: TeamFileInfo[] };
+  audit?: AuditSettings;
 }
 
 export interface ConfigLayer {

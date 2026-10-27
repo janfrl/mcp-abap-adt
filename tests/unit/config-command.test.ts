@@ -39,7 +39,8 @@ const RC =
 
 describe('config', () => {
   it('knows every system setting the schema has, except the password', () => {
-    expect(Object.keys(SYSTEM_KEYS).toSorted()).toEqual(
+    // Nested settings are spelt with dots; the schema knows them by their first segment.
+    expect([...new Set(Object.keys(SYSTEM_KEYS).map((key) => key.split('.')[0]))].toSorted()).toEqual(
       Object.keys(SystemConfigSchema.shape)
         .filter((key) => key !== 'password')
         .toSorted(),

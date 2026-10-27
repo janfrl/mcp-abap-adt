@@ -1,9 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import type { EffectiveRules } from './config/schema.js';
 import type { SapConnection } from './connection/SapConnection.js';
 import type { ConnectionRegistry } from './connection/registry.js';
 import { return_error, type ToolResult } from './lib/result.js';
+import { AuditLog, auditSubject } from './policy/audit.js';
+import { atcVariantRefusal, hasTableRules, tableRefusal, toolRefusal } from './policy/rules.js';
+import { extractTables, type ExtractedTables } from './policy/sqlTables.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
 import { handleCheckSyntax } from './handlers/handleCheckSyntax.js';
@@ -74,7 +78,7 @@ interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: z.ZodRawShape;
-  handler: (connection: SapConnection, args: never) => Promise<ToolResult>;
+  handler: (connection: SapConnection, args: never, rules: EffectiveRules) => Promise<ToolResult>;
   /** Leaves something on the SAP system (the ATC result entry); drives the MCP annotations. */
   leavesTrace: boolean;
 }
@@ -84,7 +88,7 @@ function defineTool<Shape extends z.ZodRawShape>(
   name: string,
   description: string,
   inputSchema: Shape,
-  handler: (connection: SapConnection, args: z.infer<z.ZodObject<Shape>>) => Promise<ToolResult>,
+  handler: (connection: SapConnection, args: z.infer<z.ZodObject<Shape>>, rules: EffectiveRules) => Promise<ToolResult>,
   options: { leavesTrace?: boolean } = {},
 ): ToolDefinition {
   return { name, description, inputSchema, handler, leavesTrace: options.leavesTrace ?? false };
@@ -326,7 +330,42 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
 ];
 
-export function createServer(registry: ConnectionRegistry): McpServer {
+/** The tables a call reads, for the table rules and the audit log; undefined for tools that read none. */
+function tablesOf(tool: string, args: Record<string, unknown>): ExtractedTables | undefined {
+  if (tool === 'GetTableContents') return { tables: [String(args.table_name).toUpperCase()] };
+  if (tool === 'ExecuteQuery') return extractTables(String(args.query));
+  return undefined;
+}
+
+function tablesRefusal(rules: EffectiveRules, tables: ExtractedTables | undefined, system: string) {
+  if (!tables || !hasTableRules(rules)) return undefined;
+  if ('error' in tables) {
+    return (
+      `This query cannot be checked against the table rules for system "${system}", so it is not run: ${tables.error}. ` +
+      'Name every table plainly after FROM or JOIN.'
+    );
+  }
+  for (const table of tables.tables) {
+    const refusal = tableRefusal(rules, table, system);
+    if (refusal) return refusal;
+  }
+  return undefined;
+}
+
+/**
+ * Offered when at least one system may use it. A tool no system may use is not
+ * listed at all, so a model never plans around something it cannot call.
+ */
+function isOffered(registry: ConnectionRegistry, tool: string): boolean {
+  const names = registry.systemNames;
+  return names.length === 0 || names.some((name) => !toolRefusal(registry.rulesFor(name), tool, name));
+}
+
+export interface ServerDeps {
+  audit?: AuditLog;
+}
+
+export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}): McpServer {
   // Declaring the logging capability makes the SDK answer logging/setLevel on
   // its own and drop anything below the level the client asked for.
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { capabilities: { logging: {} } });
@@ -339,7 +378,10 @@ export function createServer(registry: ConnectionRegistry): McpServer {
     void server.server.sendLoggingMessage({ level, logger: SERVER_NAME, data: message }).catch(() => undefined);
   });
 
+  const audit = deps.audit ?? new AuditLog(registry.audit ?? { enabled: false, dir: '', required: false });
+
   for (const tool of TOOL_DEFINITIONS) {
+    if (!isOffered(registry, tool.name)) continue;
     server.registerTool(
       tool.name,
       {
@@ -348,11 +390,30 @@ export function createServer(registry: ConnectionRegistry): McpServer {
         annotations: tool.leavesTrace ? LEAVES_TRACE_ANNOTATIONS : READ_ONLY_ANNOTATIONS,
       },
       async (args) => {
-        const { system, ...rest } = (args ?? {}) as { system?: string };
+        const { system, ...rest } = (args ?? {}) as { system?: string } & Record<string, unknown>;
         try {
           // Selecting an unknown system is a user mistake, not a protocol
           // failure, so it comes back as a readable tool error.
-          return await tool.handler(registry.get(system), rest as never);
+          const connection = registry.get(system);
+          const rules = registry.rulesFor(connection.name);
+          // Enforced here rather than in the handlers, so no tool can forget it.
+          const tables = tablesOf(tool.name, rest);
+          const refusal =
+            toolRefusal(rules, tool.name, connection.name) ??
+            tablesRefusal(rules, tables, connection.name) ??
+            // A named variant is decided here so the log says so; the system default is only known to the handler.
+            (typeof rest.check_variant === 'string' && rest.check_variant.trim()
+              ? atcVariantRefusal(rules, rest.check_variant.trim(), connection.name)
+              : undefined);
+          await audit.record({
+            tool: tool.name,
+            system: connection.name,
+            decision: refusal ? 'refused' : 'allowed',
+            ...(refusal ? { reason: refusal } : {}),
+            subject: auditSubject(tool.name, rest, tables && ('error' in tables ? tables : tables.tables)),
+          });
+          if (refusal) return return_error(new Error(refusal));
+          return await tool.handler(connection, rest as never, rules);
         } catch (error) {
           return return_error(error);
         }
@@ -364,7 +425,8 @@ export function createServer(registry: ConnectionRegistry): McpServer {
     'ListSystems',
     {
       description:
-        'List the configured SAP systems, which one is the default, and any configuration problems. Returns no credentials.',
+        'List the configured SAP systems, which one is the default, the restrictions on each (role, blocked, ' +
+        'disabled tools, allowed tables and ATC variants), and any configuration problems. Returns no credentials.',
       inputSchema: {},
       annotations: READ_ONLY_ANNOTATIONS,
     },

@@ -13,6 +13,7 @@ import { renderTable } from './table.js';
 
 export interface DoctorOptions {
   configFile?: string;
+  sourcesDir?: string;
   /** Additionally make exactly one authenticated request per system. */
   login?: boolean;
 }
@@ -98,7 +99,7 @@ async function probeLogin(name: string, system: ResolvedSystem, loginFetch?: typ
  */
 export async function doctor(options: DoctorOptions = {}, deps: DoctorDeps = {}): Promise<number> {
   const io = deps.io ?? defaultIo;
-  const config = await loadAppConfig({ configFile: options.configFile });
+  const config = await loadAppConfig({ configFile: options.configFile, sourcesDir: options.sourcesDir });
   const registry = new ConnectionRegistry(config);
   const listed = registry.listSystems();
 
@@ -208,6 +209,12 @@ export async function doctor(options: DoctorOptions = {}, deps: DoctorDeps = {})
     );
   }
   if (backendError) io.out(`\nKeychain: ${backendError}\n`);
+  // Blocked is a deliberate state, not a finding; it is named so nobody debugs a connection that is fine.
+  const blocked = [...config.systems].filter(([, system]) => system.rules?.blocked);
+  if (blocked.length > 0) {
+    io.out('\nBlocked, so every tool call is refused (mcp-abap-adt policy shows all rules):\n');
+    for (const [name, system] of blocked) io.out(`  ${name}: ${system.rules?.blocked}\n`);
+  }
   if (config.errors.length > 0) {
     io.out('\nConfiguration problems:\n');
     for (const error of config.errors) io.out(`  [${error.scope}] ${error.message}\n`);

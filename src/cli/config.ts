@@ -1,18 +1,44 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 
 import { loadAppConfig } from '../config/load.js';
-import type { ResolvedAppConfig, ResolvedSystem } from '../config/schema.js';
+import { RoleNameSchema, STANDARD_ROLES, type ResolvedAppConfig, type ResolvedSystem } from '../config/schema.js';
 import { ConnectionRegistry } from '../connection/registry.js';
-import { defaultRcDir, isRcSafeName, rcPathIn, readRc, rcSystems, writeRc, type RcConfig } from './rcFile.js';
+import { defaultRcDir, isRcSafeName, rcPathIn, readRc, writeRc, type RcConfig } from './rcFile.js';
 import { defaultIo, type CliDeps } from './storeCredentials.js';
+import { summariseRules } from './rulesSummary.js';
 import { closest } from './suggest.js';
 import { renderTable } from './table.js';
 
-type ValueType = 'string' | 'boolean' | 'number';
+type ValueType = 'string' | 'boolean' | 'number' | 'list' | 'role';
 
-export const GLOBAL_KEYS: Record<string, ValueType> = { defaultSystem: 'string', importFioriSystems: 'boolean' };
+/** The restrictions, settable for all systems, per role and per system. */
+const RULE_KEYS: Record<string, ValueType> = {
+  blocked: 'boolean',
+  'tools.allow': 'list',
+  'tools.deny': 'list',
+  'tables.allow': 'list',
+  'tables.deny': 'list',
+  'atcVariants.allow': 'list',
+  'atcVariants.deny': 'list',
+};
 
-/** Every per-system setting except `password`; a test keeps this in step with SystemConfigSchema. */
+function prefixed(prefix: string, keys: Record<string, ValueType>): Record<string, ValueType> {
+  return Object.fromEntries(Object.entries(keys).map(([key, type]) => [`${prefix}.${key}`, type]));
+}
+
+export const GLOBAL_KEYS: Record<string, ValueType> = {
+  defaultSystem: 'string',
+  importFioriSystems: 'boolean',
+  'audit.enabled': 'boolean',
+  'audit.dir': 'string',
+  ...prefixed('rules', RULE_KEYS),
+  ...Object.assign({}, ...STANDARD_ROLES.map((role) => prefixed(`roles.${role}`, RULE_KEYS))),
+};
+
+/**
+ * Every per-system setting except `password`; a test keeps this in step with
+ * SystemConfigSchema. Nested settings are spelt with dots.
+ */
 export const SYSTEM_KEYS: Record<string, ValueType> = {
   url: 'string',
   client: 'string',
@@ -24,7 +50,12 @@ export const SYSTEM_KEYS: Record<string, ValueType> = {
   allowSelfSigned: 'boolean',
   allowFreeSql: 'boolean',
   timeoutMs: 'number',
+  role: 'role',
+  ...RULE_KEYS,
 };
+
+const GLOBAL_KEYS_HELP =
+  'defaultSystem, importFioriSystems, audit.enabled, audit.dir, rules.<rule>, roles.<role>.<rule>';
 
 const DEFAULTS: Record<string, unknown> = {
   authType: 'basic',
@@ -49,15 +80,23 @@ export interface ConfigDeps extends CliDeps {
 type Key = { path: string[]; type: ValueType } | { error: string };
 
 function parseKey(key: string): Key {
-  if (key in GLOBAL_KEYS) return { path: [key], type: GLOBAL_KEYS[key] };
-  const match = /^systems\.([^.]+)\.([^.]+)$/u.exec(key);
+  if (key in GLOBAL_KEYS) return { path: key.split('.'), type: GLOBAL_KEYS[key] };
+  // A role of its own comes into being by setting a rule for it.
+  const ownRole = /^roles\.([^.]+)\.(.+)$/u.exec(key);
+  if (ownRole && ownRole[2] in RULE_KEYS) {
+    const role = RoleNameSchema.safeParse(ownRole[1]);
+    if (!role.success) return { error: `"${ownRole[1]}" cannot be a role name: ${role.error.issues[0].message}.` };
+    return { path: ['roles', role.data, ...ownRole[2].split('.')], type: RULE_KEYS[ownRole[2]] };
+  }
+  const match = /^systems\.([^.]+)\.(.+)$/u.exec(key);
   const guess = match ? undefined : closest(key, Object.keys(GLOBAL_KEYS));
   if (guess) return { error: `Unknown setting "${key}". Did you mean "${guess}"?` };
   if (!match) {
     return {
       error:
-        `Unknown setting "${key}". Settings: ${Object.keys(GLOBAL_KEYS).join(', ')}, ` +
-        `and per system systems.<name>.<${Object.keys(SYSTEM_KEYS).join('|')}>.`,
+        `Unknown setting "${key}". Settings: ${GLOBAL_KEYS_HELP}, ` +
+        `and per system systems.<name>.<${Object.keys(SYSTEM_KEYS).join('|')}>. ` +
+        `Rules: ${Object.keys(RULE_KEYS).join(', ')}. Standard roles: ${STANDARD_ROLES.join(', ')}; roles.<name>.<rule> defines another.`,
     };
   }
   const [, name, field] = match;
@@ -74,7 +113,7 @@ function parseKey(key: string): Key {
   }
   if (!isRcSafeName(name))
     return { error: `"${name}" cannot be a system name: use letters, digits, _ or - (not digits only).` };
-  return { path: ['systems', name, field], type: SYSTEM_KEYS[field] };
+  return { path: ['systems', name, ...field.split('.')], type: SYSTEM_KEYS[field] };
 }
 
 function coerce(raw: string, type: ValueType): unknown {
@@ -88,7 +127,48 @@ function coerce(raw: string, type: ValueType): unknown {
     if (!/^\d+$/u.test(raw.trim())) throw new Error(`"${raw}" is not a whole number.`);
     return Number(raw.trim());
   }
+  if (type === 'role') {
+    // Whether the role is defined is the loader's check, which undoes the change when it is not.
+    const role = RoleNameSchema.safeParse(raw);
+    if (!role.success) throw new Error(`"${raw}" cannot be a role name: ${role.error.issues[0].message}.`);
+    return role.data;
+  }
+  if (type === 'list') {
+    // Stored as one comma-separated string, which is what an rc file can hold readably.
+    return raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(',');
+  }
   return raw;
+}
+
+/** Arrays and comma-separated strings are the same list. */
+function comparable(value: unknown): string {
+  return JSON.stringify(Array.isArray(value) ? value.join(',') : value);
+}
+
+/** Sets or removes a value at a path and drops the objects that end up empty. */
+function setAt(root: RcConfig, path: string[], value: unknown, unset: boolean): void {
+  const parents: RcConfig[] = [root];
+  let node = root;
+  for (const segment of path.slice(0, -1)) {
+    const child = node[segment];
+    node[segment] = child && typeof child === 'object' && !Array.isArray(child) ? { ...(child as RcConfig) } : {};
+    node = node[segment] as RcConfig;
+    parents.push(node);
+  }
+  const field = path.at(-1) as string;
+  if (unset) delete node[field];
+  else node[field] = value;
+  for (let depth = path.length - 2; depth >= 0; depth--) {
+    const child = parents[depth][path[depth]] as RcConfig;
+    if (Object.keys(child).length > 0) break;
+    // An empty systems object stays: it is where the next system goes.
+    if (depth === 0 && path[0] === 'systems') break;
+    delete parents[depth][path[depth]];
+  }
 }
 
 function valueAt(settings: Record<string, unknown>, path: string[]): unknown {
@@ -97,12 +177,15 @@ function valueAt(settings: Record<string, unknown>, path: string[]): unknown {
 
 function load(deps: ConfigDeps, rcDir: string): Promise<ResolvedAppConfig> {
   // With an injected rcDir (tests) the lookup stays inside it; otherwise it is the ambient one the server uses.
-  return loadAppConfig(deps.rcDir ? { homeDir: rcDir, cwd: rcDir, env: deps.env ?? {} } : {});
+  return loadAppConfig(deps.rcDir ? { homeDir: rcDir, cwd: rcDir, configDir: rcDir, env: deps.env ?? {} } : {});
 }
 
 function settingsOf(system: ResolvedSystem): string {
   return Object.entries(system)
-    .filter(([key, value]) => key in SYSTEM_KEYS && !['url', 'client', 'keychain'].includes(key) && value !== undefined)
+    .filter(
+      ([key, value]) =>
+        key in SYSTEM_KEYS && !['url', 'client', 'keychain', 'role', 'blocked'].includes(key) && value !== undefined,
+    )
     .filter(([key, value]) => DEFAULTS[key] !== value)
     .map(([key, value]) => `${key}=${String(value)}`)
     .join(' ');
@@ -119,13 +202,18 @@ function show(resolved: ResolvedAppConfig, rcPath: string): string {
       entry.origin,
       entry.credentialSource,
       settingsOf(resolved.systems.get(entry.name) as ResolvedSystem),
+      summariseRules(resolved.systems.get(entry.name)?.rules),
     ]);
+  const { teamFiles, audit } = resolved;
+  const teams = (teamFiles?.files ?? []).map((file) => `${file.name}${file.error ? ' (UNUSABLE)' : ''}`);
   const lines = [
     `defaultSystem       ${resolved.defaultSystem ?? '(none)'}`,
     `importFioriSystems  ${resolved.importFioriSystems === true}`,
+    `team files          ${teams.length > 0 ? teams.join(', ') : '(none)'}`,
+    `audit log           ${audit?.enabled ? `${audit.dir}${audit.required ? ' (required by a team file)' : ''}` : 'off'}`,
     '',
     rows.length > 0
-      ? renderTable(['system', 'url', 'client', 'origin', 'credentials', 'settings'], rows)
+      ? renderTable(['system', 'url', 'client', 'origin', 'credentials', 'settings', 'restrictions'], rows)
       : 'No systems.',
   ];
   if (resolved.errors.length > 0) {
@@ -153,13 +241,10 @@ export async function config(options: ConfigOptions, deps: ConfigDeps = {}): Pro
   }
 
   const { config: rc, existed } = await readRc(rcPath);
-  const parent = key.path
-    .slice(0, -1)
-    .reduce<RcConfig | undefined>((node, segment) => node?.[segment] as RcConfig | undefined, rc);
   const field = key.path.at(-1) as string;
 
   if (options.value === undefined && !options.unset) {
-    const current = parent?.[field];
+    const current = valueAt(rc, key.path);
     io.out(current === undefined ? `${options.key} is not set in ${rcPath}.\n` : `${JSON.stringify(current)}\n`);
     return 0;
   }
@@ -175,19 +260,7 @@ export async function config(options: ConfigOptions, deps: ConfigDeps = {}): Pro
   }
 
   const next = structuredClone(rc);
-  if (key.path.length === 1) {
-    if (options.unset) delete next[field];
-    else next[field] = value;
-  } else {
-    const systems = rcSystems(next);
-    const name = key.path[1];
-    const entry = { ...systems[name] };
-    if (options.unset) delete entry[field];
-    else entry[field] = value;
-    if (Object.keys(entry).length === 0) delete systems[name];
-    else systems[name] = entry;
-    next.systems = systems;
-  }
+  setAt(next, key.path, value, options.unset === true);
 
   const before = await load(deps, rcDir);
   const previousText = existed ? await readFile(rcPath, 'utf8') : undefined;
@@ -225,10 +298,15 @@ export async function config(options: ConfigOptions, deps: ConfigDeps = {}): Pro
   // The rc file is the lowest layer; a config file, the environment or a .env can still win.
   if (!options.unset) {
     const effective =
-      key.path.length === 1
-        ? (after as unknown as Record<string, unknown>)[field]
-        : (after.systems.get(key.path[1]) as unknown as Record<string, unknown> | undefined)?.[field];
-    if (effective !== undefined && JSON.stringify(effective) !== JSON.stringify(value)) {
+      key.path[0] === 'systems'
+        ? valueAt((after.systems.get(key.path[1]) ?? {}) as Record<string, unknown>, key.path.slice(2))
+        : key.path.length === 1
+          ? (after as unknown as Record<string, unknown>)[field]
+          : valueAt(
+              (after.layers ?? []).find((layer) => valueAt(layer.config, key.path) !== undefined)?.config ?? {},
+              key.path,
+            );
+    if (effective !== undefined && comparable(effective) !== comparable(value)) {
       const winner = (after.layers ?? []).find(
         (layer) => !layer.source.endsWith('.mcp-abap-adtrc') && valueAt(layer.config, key.path) !== undefined,
       );
@@ -236,6 +314,22 @@ export async function config(options: ConfigOptions, deps: ConfigDeps = {}): Pro
         `But ${options.key} is ${JSON.stringify(effective)} in effect, because ${winner ? winner.source : 'another source'} ` +
           'sets it and takes precedence. Change it there, or it stays in effect.\n',
       );
+      return 1;
+    }
+    // The team files decide a system's role wherever they name one.
+    const role =
+      key.path[0] === 'systems' && field === 'role' ? after.systems.get(key.path[1])?.rules?.role : undefined;
+    if (role && role !== value) {
+      io.out(`But a team file makes ${key.path[1]} a ${role} system, and that role is in effect.\n`);
+      return 1;
+    }
+    // Opening a system locally cannot lift a block from a team file.
+    const blocked =
+      key.path[0] === 'systems' && field === 'blocked' && value === false
+        ? after.systems.get(key.path[1])?.rules?.blocked
+        : undefined;
+    if (blocked) {
+      io.out(`But ${key.path[1]} stays blocked: ${blocked}.\n`);
       return 1;
     }
   }

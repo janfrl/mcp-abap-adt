@@ -8,7 +8,7 @@ There are no writing tools to call — a model cannot invoke what does not exist
 
 Turning `allowFreeSql` off deserves a clear-eyed look at what it achieves: `GetTableContents` still works and reads whole tables with `SELECT *`, so switching free SQL off makes a model read **more** data, not less — projection and filtering are what keep answers small. It is worth doing only where any unplanned query is unwelcome for its own sake.
 
-`store-credentials`, `doctor` and `setup` are CLI subcommands, not MCP tools: a model cannot invoke them.
+`store-credentials`, `doctor`, `setup`, `config`, `sources` and `policy` are CLI subcommands, not MCP tools: a model cannot invoke them.
 
 Several read-only tools use POST, which is worth naming before it looks like an oversight. ADT expects a payload in the request body for some reads, so the method says nothing about the effect: `ExecuteQuery` and `GetTableContents` POST a SELECT, `GetWhereUsed` POSTs a fixed body and names its target in the query string, and `CheckSyntax` POSTs the source text to be checked — which is the point, since it checks text the caller supplies rather than what is stored, and nothing is saved or activated.
 
@@ -40,9 +40,19 @@ The measurements, against one class on one system: an invented name, a name that
 
 An answer naming a variant that never ran is the one failure this tool exists to prevent, which is why the variant is checked against `GET /sap/bc/adt/atc/variants` before anything else happens — and, incidentally, before a worklist is created, so a rejected variant leaves nothing behind either. ADT's own client refuses the same names and goes by the same list.
 
+## Rules and team files
+
+Tools, tables and ATC check variants can be restricted per system and per role, production systems are blocked by default, and team files can make rules binding; [docs/rules.md](rules.md) has the details. Three properties matter for judging them:
+
+- **Enforced in the server, not the client.** A tool switched off for every system is not offered; one switched off for some systems is refused with a reason. Neither depends on which MCP client is used.
+- **Changed only from the command line.** No MCP tool changes a rule, so a model cannot loosen its own restrictions. Team files are written by `setup --from` and refreshed by `sources refresh`; nothing edits them in place.
+- **Failing closed.** Rules or a team file that cannot be read block every system until they are fixed, and a required audit log that cannot be written refuses the call.
+
+They remain a guardrail on the user's own machine, not a security boundary. Whoever controls that machine can edit its files, so the SAP authorization of the configured user stays the line that actually holds.
+
 ## Why `importFioriSystems` is off by default
 
-Turning it on gives a model read access to every system you have saved in SAP Fiori tools, production among them — that is a decision to make, not to inherit. To keep the option findable anyway, a server with nothing configured names the systems it could have adopted:
+Turning it on gives a model read access to every system you have saved in SAP Fiori tools, production among them — that is a decision to make, not to inherit. Imported systems carry no role; a team file recognises them by URL and client, and `blockUnlistedSystems` blocks the ones it does not list. To keep the option findable anyway, a server with nothing configured names the systems it could have adopted:
 
 ```
 No SAP system is configured. 2 systems saved by the SAP Fiori tools VS Code

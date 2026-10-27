@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { SapConnection } from '../../src/connection/SapConnection.js';
 import type { ToolResult } from '../../src/lib/result.js';
-import { fakeConnection, type FakeResponse, type RecordedCall } from '../helpers/fakeConnection.js';
+import { resolveRules } from '../../src/policy/rules.js';
+import { fakeConnection, testSystem, type FakeResponse, type RecordedCall } from '../helpers/fakeConnection.js';
 
 import { handleCheckSyntax } from '../../src/handlers/handleCheckSyntax.js';
 import { handleExecuteQuery } from '../../src/handlers/handleExecuteQuery.js';
@@ -794,6 +795,40 @@ describe('GetAtcFindings', () => {
     expect(only(calls, '/sap/bc/adt/atc/customizing')).toHaveLength(1);
     expect(only(calls, '/sap/bc/adt/atc/worklists')[0].url.searchParams.get('checkVariant')).toBe('ZSYSTEM_DEFAULT');
     expect(textOf(result)).toContain('Check variant: ZSYSTEM_DEFAULT (system default)');
+  });
+
+  describe('allowed variants', () => {
+    const rules = resolveRules('dev', testSystem({ atcVariants: { allow: ['ZVAR'] } }), {});
+
+    it('refuses a variant that is not allowed before any request', async () => {
+      const { result, calls } = await callHandler(
+        (c) => handleGetAtcFindings(c, { object_type: 'program', object_name: 'ZFOO', check_variant: 'ZOTHER' }, rules),
+        atcResponder(atcWorklist(programObject)),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('Check variant ZOTHER may not run on system "dev". Allowed: ZVAR');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('refuses a system default that is not allowed, naming the allowed ones', async () => {
+      const { result, calls } = await callHandler(
+        (c) => handleGetAtcFindings(c, { object_type: 'program', object_name: 'ZFOO' }, rules),
+        atcResponder(atcWorklist(programObject)),
+      );
+
+      expect(textOf(result)).toContain('The system default ZSYSTEM_DEFAULT is not allowed.');
+      expect(calls.map((call) => call.url.pathname)).toEqual(['/sap/bc/adt/atc/customizing']);
+    });
+
+    it('runs an allowed variant, whatever its case', async () => {
+      const { result } = await callHandler(
+        (c) => handleGetAtcFindings(c, { object_type: 'program', object_name: 'ZFOO', check_variant: 'zvar' }, rules),
+        atcResponder(atcWorklist(programObject), runStats, ['zvar']),
+      );
+
+      expect(result.isError).toBe(false);
+    });
   });
 
   /**

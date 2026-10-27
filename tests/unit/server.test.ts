@@ -1,13 +1,18 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createInlineProvider } from '../../src/auth/providers/inline.js';
 import { ConnectionRegistry } from '../../src/connection/registry.js';
 import type { ResolvedAppConfig, ResolvedSystem } from '../../src/config/schema.js';
 import { TOOL_DEFINITIONS, createServer } from '../../src/server.js';
 import { logWarn, setLogSink } from '../../src/lib/log.js';
+import { AuditLog } from '../../src/policy/audit.js';
+import { resolveRules, type ConfigRules } from '../../src/policy/rules.js';
 import { testSystem as system } from '../helpers/fakeConnection.js';
 
 // The sink is module state that createServer sets; a test must not leave a
@@ -265,5 +270,131 @@ describe('ListSystems', () => {
 
     const result = await client.callTool({ name: 'ListSystems', arguments: {} });
     expect((result.content as Array<{ text: string }>)[0].text).toContain('No SAP system is configured.');
+  });
+});
+
+function restricted(name: string, overrides: Partial<ResolvedSystem>, config: ConfigRules = {}): ResolvedSystem {
+  const resolved = { ...system(), ...overrides };
+  return { ...resolved, rules: resolveRules(name, resolved, config) };
+}
+
+async function connectRestricted(
+  systems: Record<string, ResolvedSystem>,
+  audit = new AuditLog({ enabled: false, dir: '', required: false }),
+) {
+  const registry = new ConnectionRegistry(
+    { errors: [], sources: [], systems: new Map(Object.entries(systems)), defaultSystem: Object.keys(systems)[0] },
+    {
+      providers: [createInlineProvider()],
+      fetch: (async () => new Response('<abap>source</abap>', { status: 200 })) as unknown as typeof globalThis.fetch,
+    },
+  );
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([client.connect(clientTransport), createServer(registry, { audit }).connect(serverTransport)]);
+  return client;
+}
+
+function textOf(result: unknown): string {
+  return (result as { content: Array<{ text: string }> }).content[0].text;
+}
+
+describe('rules over the protocol', () => {
+  let auditDir: string;
+
+  beforeEach(async () => {
+    auditDir = await mkdtemp(join(tmpdir(), 'mcp-abap-adt-audit-'));
+  });
+
+  afterEach(async () => {
+    await rm(auditDir, { recursive: true, force: true });
+  });
+
+  it('does not offer a tool that no system may use', async () => {
+    const client = await connectRestricted({
+      dev: restricted('dev', { tools: { deny: ['ExecuteQuery'] } }),
+      qas: restricted('qas', { allowFreeSql: false }),
+    });
+
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(names).not.toContain('ExecuteQuery');
+    expect(names).toContain('GetTableContents');
+    expect(names).toContain('ListSystems');
+  });
+
+  it('offers only ListSystems when every system is blocked', async () => {
+    const client = await connectRestricted({ prd: restricted('prd', { role: 'production' }) });
+
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['ListSystems']);
+    const listed = JSON.parse(textOf(await client.callTool({ name: 'ListSystems', arguments: {} })));
+    expect(listed.systems[0]).toMatchObject({ role: 'production', blocked: expect.stringMatching(/production/) });
+  });
+
+  it('refuses a tool on the system that disables it, and runs it on another', async () => {
+    const client = await connectRestricted({
+      dev: restricted('dev', {}),
+      qas: restricted('qas', { tools: { deny: ['GetProgram'] } }),
+    });
+
+    const refused = await client.callTool({ name: 'GetProgram', arguments: { program_name: 'ZFOO', system: 'qas' } });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toBe('Error: GetProgram is switched off for system "qas" by the configuration.');
+    const allowed = await client.callTool({ name: 'GetProgram', arguments: { program_name: 'ZFOO', system: 'dev' } });
+    expect(allowed.isError).toBe(false);
+  });
+
+  it('checks every table a query reads, and refuses a query it cannot read', async () => {
+    const client = await connectRestricted({ dev: restricted('dev', { tables: { allow: ['S*'] } }) });
+
+    const joined = await client.callTool({
+      name: 'ExecuteQuery',
+      arguments: { query: 'SELECT * FROM scarr AS a INNER JOIN usr02 AS b ON a~carrid = b~bname' },
+    });
+    expect(textOf(joined)).toMatch(/Table USR02 may not be read on system "dev"/);
+    const path = await client.callTool({
+      name: 'ExecuteQuery',
+      arguments: { query: String.raw`SELECT \_carrier-carrname FROM sflight` },
+    });
+    expect(textOf(path)).toMatch(/cannot be checked against the table rules/);
+    const table = await client.callTool({ name: 'GetTableContents', arguments: { table_name: 'usr02' } });
+    expect(textOf(table)).toMatch(/only allows S\*/);
+  });
+
+  it('records allowed and refused calls in the audit log, without query text', async () => {
+    const client = await connectRestricted(
+      { dev: restricted('dev', { tables: { deny: ['USR02'] } }) },
+      new AuditLog({ enabled: true, dir: auditDir, required: false }),
+    );
+
+    await client.callTool({ name: 'GetProgram', arguments: { program_name: 'ZFOO' } });
+    await client.callTool({
+      name: 'ExecuteQuery',
+      arguments: { query: "SELECT * FROM usr02 WHERE bname = 'SOMEONE'" },
+    });
+
+    const [file] = await readdir(auditDir);
+    const text = await readFile(join(auditDir, file), 'utf8');
+    expect(text).not.toContain('SOMEONE');
+    const entries = text
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(entries).toMatchObject([
+      { tool: 'GetProgram', system: 'dev', decision: 'allowed', subject: { program_name: 'ZFOO' } },
+      { tool: 'ExecuteQuery', system: 'dev', decision: 'refused', subject: { tables: ['USR02'] } },
+    ]);
+  });
+
+  it('refuses every call when a required audit log cannot be written', async () => {
+    const blocker = join(auditDir, 'file');
+    await writeFile(blocker, '', 'utf8');
+    const client = await connectRestricted(
+      { dev: restricted('dev', {}) },
+      new AuditLog({ enabled: true, dir: blocker, required: true }),
+    );
+
+    const result = await client.callTool({ name: 'GetProgram', arguments: { program_name: 'ZFOO' } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/requires an audit log/);
   });
 });

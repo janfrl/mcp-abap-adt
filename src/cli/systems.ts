@@ -111,7 +111,7 @@ export async function setDefaultSystem(options: DefaultSystemOptions, deps: Syst
   // With an injected rcDir (tests) the lookup stays inside it; otherwise it is the ambient one the server uses.
   const config = await loadAppConfig(
     deps.rcDir
-      ? { configFile: options.configFile, homeDir: rcDir, cwd: rcDir, env: {} }
+      ? { configFile: options.configFile, homeDir: rcDir, cwd: rcDir, configDir: rcDir, env: {} }
       : { configFile: options.configFile },
   );
   const known = [...config.systems.keys()];
@@ -149,9 +149,14 @@ export async function removeSystem(options: RemoveSystemOptions, deps: SystemsDe
   const systems = rcSystems(config);
   if (!(options.name in systems)) {
     const known = Object.keys(systems);
+    const teamFile = (
+      await loadAppConfig(deps.rcDir ? { homeDir: rcDir, cwd: rcDir, configDir: rcDir, env: {} } : {})
+    ).systems.get(options.name)?.teamFile;
     io.err(
       `No system "${options.name}" in ${rcPath}.${known.length > 0 ? ` Systems there: ${known.join(', ')}.` : ''} ` +
-        'A system imported from SAP Fiori tools is removed there, not here.\n',
+        (teamFile
+          ? `It comes from team file "${teamFile}" and changes where the team maintains that file; mcp-abap-adt sources remove ${teamFile} drops the whole team file.\n`
+          : 'A system imported from SAP Fiori tools is removed there, not here.\n'),
     );
     return 2;
   }
@@ -161,12 +166,18 @@ export async function removeSystem(options: RemoveSystemOptions, deps: SystemsDe
   await writeRc(rcPath, { ...config, systems: remaining }, existed);
 
   // An rc entry with the name of an imported system is only an override; the system itself stays.
-  const after = await loadAppConfig(deps.rcDir ? { homeDir: rcDir, cwd: rcDir, env: {} } : {});
+  const after = await loadAppConfig(deps.rcDir ? { homeDir: rcDir, cwd: rcDir, configDir: rcDir, env: {} } : {});
   const stillThere = after.systems.get(options.name);
   if (stillThere) {
     io.out(
       `Wrote ${rcPath}: removed the local settings for "${options.name}", but the system is still configured: ` +
-        `it comes from ${stillThere.origin === 'fiori-tools' ? 'SAP Fiori tools' : `the ${stillThere.origin}`}.\n` +
+        `it comes from ${
+          stillThere.origin === 'fiori-tools'
+            ? 'SAP Fiori tools'
+            : stillThere.teamFile
+              ? `team file "${stillThere.teamFile}"`
+              : `the ${stillThere.origin}`
+        }.\n` +
         (stillThere.origin === 'fiori-tools'
           ? 'Remove it in the Fiori tools extension, or stop the import for all systems: mcp-abap-adt config importFioriSystems false\n'
           : ''),

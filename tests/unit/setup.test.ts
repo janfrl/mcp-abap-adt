@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { setup } from '../../src/cli/setup.js';
+import { loadAppConfig } from '../../src/config/load.js';
 import type { CliIo } from '../../src/cli/storeCredentials.js';
 
 let workDir: string;
@@ -30,6 +31,11 @@ const TEAM = {
     qas: { url: 'https://qas.example.com', client: '200', keychain: true },
   },
 };
+
+/** A kept team file, by name. */
+async function teamFileOf(name: string): Promise<Record<string, any>> {
+  return JSON.parse(await readFile(join(rcDir, '.mcp-abap-adt', 'sources', `${name}.json`), 'utf8'));
+}
 
 function scriptedIo(answers: { line?: string[]; secret?: string[]; yesNo?: boolean[] } = {}) {
   const out: string[] = [];
@@ -75,7 +81,7 @@ function terminal(chunks: string[], isTTY = true) {
 }
 
 describe('setup --from', () => {
-  it('onboards a fresh machine: rc file plus one password for all systems', async () => {
+  it('onboards a fresh machine: a team file plus one password for all systems', async () => {
     // JSONC on purpose - the shared file should be allowed to carry comments.
     await writeFile(teamFile, `{\n  // our landscape\n  ${JSON.stringify(TEAM).slice(1)}`, 'utf8');
     const { backend, store } = fakeBackend();
@@ -84,22 +90,24 @@ describe('setup --from', () => {
     const code = await setup({ from: teamFile }, { io, backend, rcDir });
 
     expect(code).toBe(0);
-    const rc = await readFile(join(rcDir, '.mcp-abap-adtrc'), 'utf8');
-    expect(rc).toContain('defaultSystem="dev"');
-    expect(rc).toContain('systems.dev.url="https://dev.example.com"');
-    expect(rc).toContain('systems.qas.client="200"');
+    expect(await teamFileOf('team-systems')).toMatchObject({
+      source: teamFile,
+      defaultSystem: 'dev',
+      systems: { dev: { url: 'https://dev.example.com' }, qas: { client: '200' } },
+    });
+    // The team's systems stay in the team file, so a later change to it reaches this machine.
+    expect(existsSync(join(rcDir, '.mcp-abap-adtrc'))).toBe(false);
     // One password, two keychain entries, Fiori account convention.
     expect(JSON.parse(store.get('https://dev.example.com/100') ?? '')).toEqual({
       username: 'TEAM_USER',
       password: 'pw',
     });
     expect(store.has('https://qas.example.com/200')).toBe(true);
-    expect(existsSync(join(rcDir, '.mcp-abap-adtrc.bak'))).toBe(false);
-    expect(out()).toContain('added:');
+    expect(out()).toContain('systems:             dev, qas');
     expect(out()).toContain('doctor');
   });
 
-  it('keeps local settings on re-run and leaves a .bak behind', async () => {
+  it('keeps local settings, drops what only repeats the team file, and leaves a .bak behind', async () => {
     await writeFile(teamFile, JSON.stringify(TEAM), 'utf8');
     await writeFile(
       join(rcDir, '.mcp-abap-adtrc'),
@@ -116,8 +124,44 @@ describe('setup --from', () => {
     // The user's own default and their TLS exception survive the team list.
     expect(rc).toContain('defaultSystem="qas"');
     expect(rc).toContain('systems.dev.allowSelfSigned=true');
-    expect(rc).toContain('systems.qas.url="https://qas.example.com"');
+    // A copy of the team's url would shadow every later change to it.
+    expect(rc).not.toContain('systems.dev.url');
     expect(existsSync(join(rcDir, '.mcp-abap-adtrc.bak'))).toBe(true);
+
+    const config = await loadAppConfig({ cwd: rcDir, homeDir: rcDir, configDir: rcDir, env: {} });
+    expect(config.defaultSystem).toBe('qas');
+    expect(config.systems.get('dev')).toMatchObject({
+      url: 'https://dev.example.com',
+      allowSelfSigned: true,
+      origin: 'team-file',
+      teamFile: 'team-systems',
+    });
+  });
+
+  it('replaces the team file when the same source is set up again, and names one by --name', async () => {
+    await writeFile(teamFile, JSON.stringify(TEAM), 'utf8');
+    const { io } = scriptedIo();
+    await setup({ from: teamFile, skipCredentials: true }, { io, backend: fakeBackend().backend, rcDir });
+    const first = await teamFileOf('team-systems');
+
+    await writeFile(teamFile, JSON.stringify({ systems: { dev: TEAM.systems.dev } }), 'utf8');
+    await setup({ from: teamFile, skipCredentials: true }, { io, backend: fakeBackend().backend, rcDir });
+    await setup({ from: teamFile, skipCredentials: true, name: 'firm' }, { io, backend: fakeBackend().backend, rcDir });
+
+    const again = await teamFileOf('team-systems');
+    expect(Object.keys(again.systems)).toEqual(['dev']);
+    // Which of two team files wins a clash depends on when it was first set up, which a refresh must not change.
+    expect(again.added).toBe(first.added);
+    expect((await teamFileOf('firm')).source).toBe(teamFile);
+  });
+
+  it('refuses a team file name that cannot be one', async () => {
+    const { io, err } = scriptedIo();
+
+    const code = await setup({ from: teamFile, name: '../x' }, { io, backend: fakeBackend().backend, rcDir });
+
+    expect(code).toBe(2);
+    expect(err()).toContain('team file name');
   });
 
   it('stores the password for the connection that will actually be used, not the one in the team file', async () => {
@@ -169,8 +213,10 @@ describe('setup --from', () => {
       expect(code).toBe(0);
       expect(calls).toHaveLength(1);
       expect(calls[0].headers.Authorization).toBeUndefined();
-      const rc = await readFile(join(rcDir, '.mcp-abap-adtrc'), 'utf8');
-      expect(rc).toContain('systems.dev.url="https://dev.example.com"');
+      expect(await teamFileOf('sap-systems')).toMatchObject({
+        source: URL_OK,
+        systems: { dev: { url: 'https://dev.example.com' } },
+      });
       expect(store.has('https://dev.example.com/100')).toBe(true);
       expect(out()).toContain(`systems from:        ${URL_OK}`);
     });
@@ -245,9 +291,11 @@ describe('setup --from', () => {
       expect(code).toBe(0);
       expect(out()).toContain('Paste the systems JSON');
       expect(out()).toContain('systems from:        pasted input');
+      // Pasted systems are the user's own, so they go into the rc file rather than a team file.
       expect(await readFile(join(rcDir, '.mcp-abap-adtrc'), 'utf8')).toContain(
         'systems.dev.url="https://dev.example.com"',
       );
+      expect(existsSync(join(rcDir, '.mcp-abap-adt', 'sources'))).toBe(false);
       expect(store.has('https://dev.example.com/100')).toBe(true);
     });
 
@@ -273,6 +321,46 @@ describe('setup --from', () => {
 
       expect(code).toBe(0);
       expect(existsSync(join(rcDir, '.mcp-abap-adtrc'))).toBe(true);
+    });
+
+    it('adds a second paste to the first instead of replacing it', async () => {
+      const paste = (system: string) =>
+        setup(
+          { skipCredentials: true },
+          {
+            io: scriptedIo().io,
+            backend: fakeBackend().backend,
+            rcDir,
+            stdin: terminal([JSON.stringify({ systems: { [system]: { url: `https://${system}.example.com` } } })]),
+          },
+        );
+
+      expect(await paste('dev')).toBe(0);
+      expect(await paste('qas')).toBe(0);
+
+      const rc = await readFile(join(rcDir, '.mcp-abap-adtrc'), 'utf8');
+      expect(rc).toContain('systems.dev.url="https://dev.example.com"');
+      expect(rc).toContain('systems.qas.url="https://qas.example.com"');
+    });
+
+    it('refuses rules in pasted input, which have no source to be refreshed from', async () => {
+      const stdin = terminal([JSON.stringify({ ...TEAM, policy: { audit: true } })]);
+      const { io, err } = scriptedIo();
+
+      const code = await setup({ skipCredentials: true }, { io, backend: fakeBackend().backend, rcDir, stdin });
+
+      expect(code).toBe(2);
+      expect(err()).toContain('setup --from <file>');
+      expect(existsSync(join(rcDir, '.mcp-abap-adtrc'))).toBe(false);
+    });
+
+    it('refuses --name, which only names a team file', async () => {
+      const { io, err } = scriptedIo();
+
+      const code = await setup({ name: 'firm' }, { io, backend: fakeBackend().backend, rcDir, stdin: terminal([]) });
+
+      expect(code).toBe(2);
+      expect(err()).toContain('--name names a team file');
     });
 
     it('refuses a pipe that would also have to answer the password prompts', async () => {
@@ -369,7 +457,7 @@ describe('setup --from', () => {
     expect(code).toBe(0);
     expect(out()).toContain('keychain enabled:    dev');
     expect(store.has('https://dev.example.com/100')).toBe(true);
-    expect(await readFile(join(rcDir, '.mcp-abap-adtrc'), 'utf8')).toContain('systems.dev.keychain=true');
+    expect((await teamFileOf('team-systems')).systems.dev.keychain).toBe(true);
   });
 
   it('says so instead of printing Done when nothing uses the keychain', async () => {
@@ -388,14 +476,14 @@ describe('setup --from', () => {
     expect(store.size).toBe(0);
   });
 
-  it('carries importFioriSystems into the rc file when the team file sets it', async () => {
+  it('carries importFioriSystems when the team file sets it', async () => {
     await writeFile(teamFile, JSON.stringify({ importFioriSystems: true, ...TEAM }), 'utf8');
     const { io } = scriptedIo();
 
     const code = await setup({ from: teamFile, skipCredentials: true }, { io, backend: fakeBackend().backend, rcDir });
 
     expect(code).toBe(0);
-    expect(await readFile(join(rcDir, '.mcp-abap-adtrc'), 'utf8')).toContain('importFioriSystems=true');
+    expect((await teamFileOf('team-systems')).importFioriSystems).toBe(true);
   });
 
   it('explains itself when there is neither --from nor a terminal to paste into', async () => {

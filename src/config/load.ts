@@ -2,15 +2,27 @@ import { loadConfig } from 'c12';
 import { defu } from 'defu';
 
 import { logWarn } from '../lib/log.js';
+import { reportUnknownTools, resolveRules, undefinedRole, type ConfigRules } from '../policy/rules.js';
 import { discoverFioriSystems } from './fiori.js';
+import { defaultAuditDir, defaultSourcesDir, userConfigDir } from './paths.js';
 import {
   AppConfigFileSchema,
+  AuditConfigSchema,
+  type AuditSettings,
   type ConfigError,
   type ConfigLayer,
+  formatIssues,
   type ResolvedAppConfig,
   type ResolvedSystem,
+  RolesSchema,
+  RULE_FIELDS,
+  RulesSchema,
   SystemConfigSchema,
+  type TeamPolicy,
 } from './schema.js';
+import { readTeamFiles, teamSettings, type TeamFile } from './teamFiles.js';
+
+export { formatIssues };
 
 /** Base name c12 uses to find mcp-abap-adt.config.{ts,jsonc,yaml,...} and rc files. */
 export const CONFIG_NAME = 'mcp-abap-adt';
@@ -32,6 +44,10 @@ export interface LoadAppConfigOptions {
   homeDir?: string;
   /** Settings from the command line, which win over the file and the environment. */
   overrides?: AppConfigOverrides;
+  /** Directory of the team files; also read from MCP_ABAP_ADT_SOURCES. */
+  sourcesDir?: string;
+  /** Where the team files and the audit log live by default (tests override this). */
+  configDir?: string;
 }
 
 /**
@@ -91,10 +107,6 @@ function readEnvConfig(env: NodeJS.ProcessEnv, errors: ConfigError[], sources: s
   }
 
   return overrides;
-}
-
-export function formatIssues(error: { issues: Array<{ path: PropertyKey[]; message: string }> }): string {
-  return error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ');
 }
 
 /**
@@ -168,8 +180,26 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
     rawConfig = overrides;
   }
 
+  // Team files lie below every local layer: their connection settings are
+  // defaults a user can override, while their rules are applied further down.
+  const configDir = options.configDir ?? userConfigDir(env);
+  const teamDir = options.sourcesDir ?? env.MCP_ABAP_ADT_SOURCES ?? defaultSourcesDir(configDir);
+  const team = await readTeamFiles(teamDir);
+  const teamLayer = teamSettings(team.files, errors);
+  rawConfig = defu(rawConfig as Record<string, unknown>, teamLayer.config);
+  for (const { info, file } of team.files) {
+    if (!file) continue;
+    sources.push(`team file ${info.path}`);
+    const own = Object.fromEntries(
+      Object.entries(teamLayer.config.systems as Record<string, unknown>).filter(
+        ([name]) => teamLayer.owners.get(name) === info.name,
+      ),
+    );
+    layers.push({ source: `team file "${info.name}" (${info.path})`, config: { ...file, systems: own } });
+  }
+
   const appParsed = AppConfigFileSchema.safeParse(rawConfig);
-  const app = appParsed.success ? appParsed.data : { defaultSystem: undefined, importFioriSystems: false, systems: {} };
+  const app = appParsed.success ? appParsed.data : AppConfigFileSchema.parse({});
   if (!appParsed.success) {
     errors.push({
       scope: 'global',
@@ -180,6 +210,8 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
   // Imported systems are resolved first so config-file entries can override
   // individual settings on them instead of replacing them wholesale.
   const imported = new Map<string, ResolvedSystem>();
+  // Systems whose rules could not be read; they are blocked rather than run without them.
+  const brokenRules = new Map<string, string>();
   if (app.importFioriSystems) {
     const discovered = await discoverFioriSystems(options.homeDir);
     errors.push(...discovered.errors);
@@ -196,6 +228,9 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
       // A broken override leaves the imported system in place rather than
       // removing it: a typo in one optional setting should not cost access to
       // the whole system. Entries with no import to fall back on are dropped.
+      // An override that restricts the system is the exception: falling back
+      // would run it without the restriction, so it is blocked instead.
+      if (base && hasRuleField(value)) brokenRules.set(name, 'its rules in the configuration are invalid');
       errors.push({
         scope: `system:${name}`,
         message: base
@@ -205,7 +240,12 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
       continue;
     }
     imported.delete(name);
-    systems.set(name, { ...parsed.data, origin: base ? 'fiori-tools' : 'config-file' });
+    const teamFile = teamLayer.owners.get(name);
+    systems.set(name, {
+      ...parsed.data,
+      origin: teamFile ? 'team-file' : base ? 'fiori-tools' : 'config-file',
+      ...(teamFile ? { teamFile } : {}),
+    });
     if (parsed.data.password) {
       logWarn(
         `system "${name}" has a plaintext password in the configuration file. Prefer "passwordEnv" or "keychain": true.`,
@@ -227,6 +267,18 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
 
   const defaultSystem = resolveDefaultSystem(app.defaultSystem, systems, errors);
 
+  const configRules = readConfigRules(app, errors);
+  const teamBroken = checkTeamFiles(team, teamDir, errors);
+  const policies = team.files.flatMap((file) => (file.policy ? [file.policy] : []));
+  for (const [name, system] of systems) {
+    const reason = teamBroken ?? configRules.error ?? brokenRules.get(name);
+    system.rules = resolveRules(name, system, configRules, policies, reason);
+    const unknownRole = undefinedRole(system.rules.role, configRules, policies);
+    if (unknownRole)
+      errors.push({ scope: `system:${name}`, message: `System "${name}" is blocked, since ${unknownRole}.` });
+  }
+  const audit = readAudit(app.audit, policies, configDir, errors);
+
   if (systems.size === 0) {
     errors.push({
       scope: 'global',
@@ -234,7 +286,109 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
     });
   }
 
-  return { defaultSystem, importFioriSystems: app.importFioriSystems, systems, errors, sources, layers };
+  return {
+    defaultSystem,
+    importFioriSystems: app.importFioriSystems,
+    systems,
+    errors,
+    sources,
+    layers,
+    teamFiles: { dir: teamDir, files: team.files.map((file) => file.info) },
+    audit,
+  };
+}
+
+function hasRuleField(value: unknown): boolean {
+  return Boolean(value) && typeof value === 'object' && RULE_FIELDS.some((field) => field in (value as object));
+}
+
+/**
+ * The rules for all systems and per role. Invalid ones block every system
+ * until they are fixed: a misspelt restriction must not turn into none.
+ */
+function readConfigRules(
+  app: { rules?: unknown; roles?: unknown; policy?: unknown },
+  errors: ConfigError[],
+): ConfigRules & { error?: string } {
+  if (app.policy !== undefined) {
+    errors.push({
+      scope: 'global',
+      message:
+        '"policy" has no effect in a configuration; it belongs in a team file, added with mcp-abap-adt setup --from.',
+    });
+  }
+  const rules = RulesSchema.optional().safeParse(app.rules);
+  const roles = RolesSchema.optional().safeParse(app.roles);
+  const problems = [
+    ...(rules.success ? [] : [`rules: ${formatIssues(rules.error)}`]),
+    ...(roles.success ? [] : [`roles: ${formatIssues(roles.error)}`]),
+  ];
+  if (problems.length > 0) {
+    errors.push({
+      scope: 'global',
+      message: `Invalid rules, so every system is blocked until they are fixed: ${problems.join('; ')}`,
+    });
+    return { error: 'the rules in the configuration are invalid' };
+  }
+  reportUnknownTools(rules.data, 'rules', errors);
+  for (const [role, roleRules] of Object.entries(roles.data ?? {})) {
+    reportUnknownTools(roleRules, `roles.${role}`, errors);
+  }
+  return { rules: rules.data, roles: roles.data };
+}
+
+/** Reports what is wrong with the team files, and returns why every system is blocked when one cannot be used. */
+function checkTeamFiles(
+  team: { files: TeamFile[]; error?: string },
+  dir: string,
+  errors: ConfigError[],
+): string | undefined {
+  if (team.error) {
+    errors.push({
+      scope: 'global',
+      message: `The team files in ${dir} cannot be read, so every system is blocked: ${team.error}`,
+    });
+    return `the team files cannot be read: ${team.error}`;
+  }
+  let broken: string | undefined;
+  for (const { info, policy } of team.files) {
+    if (info.error) {
+      errors.push({
+        scope: 'global',
+        message: `Team file "${info.name}" (${info.path}) cannot be used, so every system is blocked: ${info.error}`,
+      });
+      broken ??= `team file "${info.name}" cannot be used: ${info.error}`;
+      continue;
+    }
+    if (!policy) continue;
+    const where = `Team file "${info.name}"`;
+    reportUnknownTools(policy.rules, `${where} (policy.rules)`, errors);
+    for (const [role, rules] of Object.entries(policy.roles ?? {})) {
+      reportUnknownTools(rules, `${where} (policy.roles.${role})`, errors);
+    }
+    for (const [name, entry] of Object.entries(policy.systems)) {
+      reportUnknownTools(entry, `${where} (systems.${name})`, errors);
+    }
+  }
+  return broken;
+}
+
+/** On by the configuration or by a team file; a team file that requires it also makes it fail closed. */
+function readAudit(raw: unknown, policies: TeamPolicy[], configDir: string, errors: ConfigError[]): AuditSettings {
+  const required = policies.some((policy) => policy.audit);
+  const parsed = AuditConfigSchema.optional().safeParse(raw);
+  if (!parsed.success) {
+    errors.push({
+      scope: 'global',
+      message: `Invalid audit settings, so the audit log is on with its defaults: ${formatIssues(parsed.error)}`,
+    });
+    return { enabled: true, dir: defaultAuditDir(configDir), required };
+  }
+  return {
+    enabled: required || parsed.data?.enabled === true,
+    dir: parsed.data?.dir ?? defaultAuditDir(configDir),
+    required,
+  };
 }
 
 /** Names at most this many systems before summarising the rest. */

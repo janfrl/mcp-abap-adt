@@ -172,6 +172,8 @@ Per-system options:
 | `allowFreeSql` | `true` | Allow `ExecuteQuery` to run ad-hoc SELECTs against this system |
 | `timeoutMs` | `60000` | Request timeout in milliseconds |
 | `authType` | `basic` | Only Basic authentication is implemented |
+| `role` | — | `sandbox`, `development`, `qa` or `production`. Production systems are blocked by default. |
+| `blocked`, `tools`, `tables`, `atcVariants` | — | Restrictions for this system, see [rules](docs/rules.md) |
 
 **Which system is the default?** In order: the `defaultSystem` you declared, then a system named `default` created from the `SAP_*` variables, then the only system if there is exactly one. Otherwise every tool call must name a system, and calls that don't get an error listing the valid names.
 
@@ -195,7 +197,11 @@ Each variable has the same name and meaning as the corresponding config-file key
 
 ### One config for several clients, or a whole team
 
-A user-level `.mcp-abap-adtrc` applies to every MCP client on the machine, and `setup --from <shared file>` turns onboarding a colleague into one command: config written, one password prompt, keychain filled. Both are described in [docs/configuration.md](docs/configuration.md).
+A user-level `.mcp-abap-adtrc` applies to every MCP client on the machine, and `setup --from <shared file>` turns onboarding a colleague into one command: team file kept, one password prompt, keychain filled. Both are described in [docs/configuration.md](docs/configuration.md).
+
+### Restricting what a model may do
+
+Tools can be switched off for all systems, per role or per system, table reads and ATC check variants limited, and every tool call logged locally. Team files set up with `setup --from`, say one for the company and one per team, hold rules that local settings cannot loosen. `mcp-abap-adt policy` shows what is in effect. All of it is described in [docs/rules.md](docs/rules.md).
 
 ### Adding or removing one system
 
@@ -331,11 +337,11 @@ Since Cline runs inside VS Code, this is where sharing credentials with SAP Fior
 
 ## 7. Available tools
 
-Every tool below takes an optional **`system`** argument naming a configured system. Omit it to use the default.
+Every tool below takes an optional **`system`** argument naming a configured system. Omit it to use the default. A tool that [rules](docs/rules.md) switch off for every system is not offered at all.
 
 | Tool | Description | Arguments |
 | --- | --- | --- |
-| `ListSystems` | List configured systems, the default, and configuration problems. Returns no credentials. | — |
+| `ListSystems` | List configured systems, the default, the restrictions on each, and configuration problems. Returns no credentials. | — |
 | `ExecuteQuery` | Run a read-only ABAP SQL SELECT, returned as CSV | `query`, `maxRows` (default 100, max 5000), `timeoutMs` |
 | `GetProgram` | ABAP program source | `program_name` |
 | `GetClass` | ABAP class source | `class_name` |
@@ -394,6 +400,8 @@ Reachability is probed without authentication, so running it never touches a fai
 
 - **[Configuration in depth](docs/configuration.md)** — every setting without a file, precedence, the user-level rc file, the `config` command, and team onboarding with `setup --from`.
 - **[The tools in detail](docs/tools.md)** — the ABAP SQL dialect, and how the syntax, where-used and ATC tools interpret SAP's answers.
+- **[Rules, roles and team files](docs/rules.md)** — switching tools off per system or role, table and ATC variant limits, team files whose rules local settings cannot loosen, and the audit log.
+
 - **[Security model](docs/security.md)** — why this server cannot write, the TLS trust-store mechanics, the install trade-off, OAuth, and how logon attempts are kept away from SAP lock counters.
 - **[Debugging](docs/debugging.md)** — tracing every ADT call, and driving the server with the MCP Inspector.
 - **[Migrating from mario-andreschak/mcp-abap-adt](docs/migration.md)** — what changes for a 1.x setup, what can break, and the one-line minimum change. All 16 original tools keep their names and arguments.
