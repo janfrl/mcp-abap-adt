@@ -29,7 +29,7 @@ A file earns its place once the configuration grows past a line or two — it ta
 
 ## Where the config file is looked up, and which formats work
 
-Point at a file explicitly with `--config <path>` or `MCP_ABAP_ADT_CONFIG`. Without an explicit path, the file is looked up as `mcp-abap-adt.config.*` in the working directory the server is started in — and MCP clients rarely start it where you expect, so an absolute path is the reliable choice. JSON, JSONC, YAML, TOML and `.ts` files all work.
+Point at a file explicitly with `--config <path>` or `MCP_ABAP_ADT_CONFIG`. Without an explicit path, the file is looked up as `mcp-abap-adt.config.*` in the working directory the server is started in — and MCP clients rarely start it where you expect, so an absolute path is the reliable choice. JSON, JSONC, YAML, TOML and `.ts` files all work; a `.ts` file is loaded with Node's built-in type stripping, which does not cover syntax such as `enum`.
 
 ## How the routes combine
 
@@ -43,7 +43,7 @@ Ask the model to call **`ListSystems`** at any time to see what the server actua
 
 Settings in a user-level `.mcp-abap-adtrc` apply to every client on the machine, which is otherwise not possible: a client spawns the server with a filtered environment, so a system-wide `MCP_ABAP_ADT_CONFIG` never reaches it and each client would need its own copy of the settings.
 
-The file lives in `$XDG_CONFIG_HOME` if you have that variable set, otherwise in your home directory. It holds flat `key=value` lines rather than JSON, nesting through dots:
+The file lives in `$XDG_CONFIG_HOME` if you have that variable set, otherwise in your home directory. Without the variable, a `.mcp-abap-adtrc` in `~/.config` is read as well and wins; the commands below never write there, so `config` and `doctor` report such a file. It holds flat `key=value` lines rather than JSON, nesting through dots:
 
 ```ini
 defaultSystem=dev

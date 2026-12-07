@@ -1,3 +1,7 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
 import { loadConfig } from 'c12';
 import { defu } from 'defu';
 
@@ -180,9 +184,19 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
     rawConfig = overrides;
   }
 
+  const configDir = options.configDir ?? userConfigDir(env);
+  // Without XDG_CONFIG_HOME, c12 also reads the rc file in ~/.config and lets it win over the one in the home directory.
+  // Every command of this server writes the latter, so a change made there could silently stay without effect.
+  const shadowingRc = join(options.homeDir ?? homedir(), '.config', `.${CONFIG_NAME}rc`);
+  if (!env.XDG_CONFIG_HOME && dirname(shadowingRc) !== configDir && existsSync(shadowingRc)) {
+    errors.push({
+      scope: 'global',
+      message: `${shadowingRc} is read as well and overrides ${join(configDir, `.${CONFIG_NAME}rc`)}, which the commands of this server write to. Move its settings there and delete it.`,
+    });
+  }
+
   // Team files lie below every local layer: their connection settings are
   // defaults a user can override, while their rules are applied further down.
-  const configDir = options.configDir ?? userConfigDir(env);
   const teamDir = options.sourcesDir ?? env.MCP_ABAP_ADT_SOURCES ?? defaultSourcesDir(configDir);
   const team = await readTeamFiles(teamDir);
   const teamLayer = teamSettings(team.files, errors);

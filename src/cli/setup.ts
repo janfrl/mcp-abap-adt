@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
@@ -183,9 +183,7 @@ async function resolveTeamFile(from: string, deps: SetupDeps, io: CliIo): Promis
       io.err(`No file at ${file}.\n`);
       return 2;
     }
-    // Copied like a download: Node caches an imported JSON file per path, so a
-    // second read in the same process (sources refresh) would see the old content.
-    return copyToTemp(await readFile(file, 'utf8'), extension);
+    return { file };
   }
 
   if (url.protocol !== 'https:') {

@@ -659,3 +659,16 @@ describe('plain http warning', () => {
     expect(httpWarnings()).toHaveLength(0);
   });
 });
+
+describe('user-level rc files', () => {
+  it('reports an rc file in ~/.config, which overrides the one the commands write', async () => {
+    await mkdir(join(homeDir, '.config'));
+    await writeFile(join(homeDir, '.config', '.mcp-abap-adtrc'), 'defaultSystem=dev\n', 'utf8');
+
+    const config = await loadAppConfig({ cwd: workDir, homeDir, configDir: homeDir, env: {} });
+    const xdg = await loadAppConfig({ cwd: workDir, homeDir, configDir: homeDir, env: { XDG_CONFIG_HOME: homeDir } });
+
+    expect(config.errors.map((error) => error.message).join('\n')).toContain('is read as well and overrides');
+    expect(xdg.errors.map((error) => error.message).join('\n')).not.toContain('is read as well');
+  });
+});
