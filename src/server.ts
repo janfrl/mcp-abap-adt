@@ -6,7 +6,9 @@ import type { SapConnection } from './connection/SapConnection.js';
 import type { ConnectionRegistry } from './connection/registry.js';
 import { return_error, type ToolResult } from './lib/result.js';
 import { AuditLog, auditSubject } from './policy/audit.js';
-import { atcVariantRefusal, hasTableRules, tableRefusal, toolRefusal } from './policy/rules.js';
+import { catalogFor } from './policy/catalog.js';
+import { checkRead, hiddenFieldRefusal, readPlan, type ReadPlan } from './policy/dataGuard.js';
+import { atcVariantRefusal, describeSource, toolRefusal } from './policy/rules.js';
 import { extractTables, type ExtractedTables } from './policy/sqlTables.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
@@ -74,11 +76,17 @@ function timeoutArgument(defaultNote: string) {
     .describe(`Time budget for this call in milliseconds. ${defaultNote}`);
 }
 
+/** What the checks before a call decided about how it may run. */
+export interface CallContext {
+  /** For GetTableContents on a table with hidden fields: the columns it may select. */
+  plan?: ReadPlan;
+}
+
 interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: z.ZodRawShape;
-  handler: (connection: SapConnection, args: never, rules: EffectiveRules) => Promise<ToolResult>;
+  handler: (connection: SapConnection, args: never, rules: EffectiveRules, context: CallContext) => Promise<ToolResult>;
   /** Leaves something on the SAP system (the ATC result entry); drives the MCP annotations. */
   leavesTrace: boolean;
 }
@@ -88,7 +96,12 @@ function defineTool<Shape extends z.ZodRawShape>(
   name: string,
   description: string,
   inputSchema: Shape,
-  handler: (connection: SapConnection, args: z.infer<z.ZodObject<Shape>>, rules: EffectiveRules) => Promise<ToolResult>,
+  handler: (
+    connection: SapConnection,
+    args: z.infer<z.ZodObject<Shape>>,
+    rules: EffectiveRules,
+    context: CallContext,
+  ) => Promise<ToolResult>,
   options: { leavesTrace?: boolean } = {},
 ): ToolDefinition {
   return { name, description, inputSchema, handler, leavesTrace: options.leavesTrace ?? false };
@@ -337,19 +350,48 @@ function tablesOf(tool: string, args: Record<string, unknown>): ExtractedTables 
   return undefined;
 }
 
-function tablesRefusal(rules: EffectiveRules, tables: ExtractedTables | undefined, system: string) {
-  if (!tables || !hasTableRules(rules)) return undefined;
-  if ('error' in tables) {
-    return (
-      `This query cannot be checked against the table rules for system "${system}", so it is not run: ${tables.error}. ` +
-      'Name every table plainly after FROM or JOIN.'
-    );
+/** The argument that sets how many rows a tool returns. */
+const ROW_ARGUMENT: Record<string, string> = { GetTableContents: 'max_rows', ExecuteQuery: 'maxRows' };
+
+/**
+ * Applies the table and field rules to what a call reads. Rules that go by
+ * more than the name are answered from the system's ABAP Dictionary, which
+ * costs a few lookups per object the first time it is read.
+ */
+async function readRefusal(
+  connection: SapConnection,
+  rules: EffectiveRules,
+  tool: string,
+  args: Record<string, unknown>,
+  tables: ExtractedTables | undefined,
+  context: CallContext,
+): Promise<string | undefined> {
+  if (!tables) return undefined;
+  const checked = await checkRead(() => catalogFor(connection), rules, tables, connection.name);
+  if (checked.refusal || 'error' in tables) return checked.refusal;
+  if (tool === 'ExecuteQuery') return hiddenFieldRefusal(String(args.query), checked.hidden, connection.name);
+  const [table] = tables.tables;
+  const hidden = checked.hidden.get(table);
+  if (!hidden) return undefined;
+  try {
+    context.plan = await readPlan(catalogFor(connection), table, hidden);
+  } catch (error) {
+    return `The fields of ${table} on system "${connection.name}" cannot be read, so it is not read either: ${error instanceof Error ? error.message : String(error)}.`;
   }
-  for (const table of tables.tables) {
-    const refusal = tableRefusal(rules, table, system);
-    if (refusal) return refusal;
+  if (context.plan.columns.length === 0) {
+    return `${table} may not be read on system "${connection.name}": the rules hide every one of its fields.`;
   }
   return undefined;
+}
+
+/** Holds a row argument to the rules' limit; returns a note for the result when it had to. */
+function limitRows(rules: EffectiveRules, tool: string, args: Record<string, unknown>): string | undefined {
+  const key = ROW_ARGUMENT[tool];
+  if (!key || !rules.maxRows) return undefined;
+  const asked = typeof args[key] === 'number' ? args[key] : 100;
+  if (asked <= rules.maxRows.limit) return undefined;
+  args[key] = rules.maxRows.limit;
+  return `# at most ${rules.maxRows.limit} rows per call on this system (set by ${describeSource(rules.maxRows.source)})`;
 }
 
 /**
@@ -398,13 +440,15 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
           const rules = registry.rulesFor(connection.name);
           // Enforced here rather than in the handlers, so no tool can forget it.
           const tables = tablesOf(tool.name, rest);
+          const context: CallContext = {};
           const refusal =
             toolRefusal(rules, tool.name, connection.name) ??
-            tablesRefusal(rules, tables, connection.name) ??
             // A named variant is decided here so the log says so; the system default is only known to the handler.
             (typeof rest.check_variant === 'string' && rest.check_variant.trim()
               ? atcVariantRefusal(rules, rest.check_variant.trim(), connection.name)
-              : undefined);
+              : undefined) ??
+            (await readRefusal(connection, rules, tool.name, rest, tables, context));
+          const limited = refusal ? undefined : limitRows(rules, tool.name, rest);
           await audit.record({
             tool: tool.name,
             system: connection.name,
@@ -413,7 +457,11 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
             subject: auditSubject(tool.name, rest, tables && ('error' in tables ? tables : tables.tables)),
           });
           if (refusal) return return_error(new Error(refusal));
-          return await tool.handler(connection, rest as never, rules);
+          const result = await tool.handler(connection, rest as never, rules, context);
+          if (limited && !result.isError && result.content[0]) {
+            result.content[0].text = `${limited}\n${result.content[0].text}`;
+          }
+          return result;
         } catch (error) {
           return return_error(error);
         }
@@ -426,7 +474,8 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
     {
       description:
         'List the configured SAP systems, which one is the default, the restrictions on each (role, blocked, ' +
-        'disabled tools, allowed tables and ATC variants), and any configuration problems. Returns no credentials.',
+        'disabled tools, allowed and denied tables with their exceptions, hidden and allowed fields, row limit and ATC variants), and any ' +
+        'configuration problems. Returns no credentials.',
       inputSchema: {},
       annotations: READ_ONLY_ANNOTATIONS,
     },

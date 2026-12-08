@@ -173,7 +173,7 @@ Per-system options:
 | `timeoutMs` | `60000` | Request timeout in milliseconds |
 | `authType` | `basic` | Only Basic authentication is implemented |
 | `role` | — | `sandbox`, `development`, `qa` or `production`. Production systems are blocked by default. |
-| `blocked`, `tools`, `tables`, `atcVariants` | — | Restrictions for this system, see [rules](docs/rules.md) |
+| `blocked`, `tools`, `tables`, `fields`, `maxRows`, `atcVariants` | — | Restrictions for this system, see [rules](docs/rules.md) |
 
 **Which system is the default?** In order: the `defaultSystem` you declared, then a system named `default` created from the `SAP_*` variables, then the only system if there is exactly one. Otherwise every tool call must name a system, and calls that don't get an error listing the valid names.
 
@@ -201,7 +201,7 @@ A user-level `.mcp-abap-adtrc` applies to every MCP client on the machine, and `
 
 ### Restricting what a model may do
 
-Tools can be switched off for all systems, per role or per system, table reads and ATC check variants limited, and every tool call logged locally. Team files set up with `setup --from`, say one for the company and one per team, hold rules that local settings cannot loosen. `mcp-abap-adt policy` shows what is in effect. All of it is described in [docs/rules.md](docs/rules.md).
+Tools can be switched off for all systems, per role or per system, table reads and ATC check variants limited, and every tool call logged locally. Tables can be denied by name, delivery class, package or application component, and a denied table stays denied behind every view and CDS entity that reads it; fields can be hidden, a table limited to some of its fields, and rows per call capped. Team files set up with `setup --from`, say one for the company and one per team, hold rules that local settings cannot loosen. `mcp-abap-adt policy` shows what is in effect, and `policy explain` whether one read may run. All of it is described in [docs/rules.md](docs/rules.md).
 
 ### Adding or removing one system
 
@@ -400,7 +400,7 @@ Reachability is probed without authentication, so running it never touches a fai
 
 - **[Configuration in depth](docs/configuration.md)** — every setting without a file, precedence, the user-level rc file, the `config` command, and team onboarding with `setup --from`.
 - **[The tools in detail](docs/tools.md)** — the ABAP SQL dialect, and how the syntax, where-used and ATC tools interpret SAP's answers.
-- **[Rules, roles and team files](docs/rules.md)** — switching tools off per system or role, table and ATC variant limits, team files whose rules local settings cannot loosen, and the audit log.
+- **[Rules, roles and team files](docs/rules.md)** — switching tools off per system or role, table rules that hold behind views, field rules, row limits and ATC variant limits, team files whose rules local settings cannot loosen, and the audit log.
 
 - **[Security model](docs/security.md)** — why this server cannot write, the TLS trust-store mechanics, the install trade-off, OAuth, and how logon attempts are kept away from SAP lock counters.
 - **[Debugging](docs/debugging.md)** — tracing every ADT call, and driving the server with the MCP Inspector.

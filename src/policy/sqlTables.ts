@@ -37,6 +37,15 @@ function stripLiteralsAndComments(sql: string): string {
 
 const NAME = /^[A-Z0-9_/]+$/u;
 
+/** The words and symbols of a statement in upper case, without its literals and comments. */
+export function tokenizeSql(sql: string): string[] {
+  return (
+    stripLiteralsAndComments(sql)
+      .toUpperCase()
+      .match(/[\w/+~@$]+|\S/gu) ?? []
+  );
+}
+
 export type ExtractedTables = { tables: string[] } | { error: string };
 
 /**
@@ -44,18 +53,17 @@ export type ExtractedTables = { tables: string[] } | { error: string };
  * cannot be told. Table rules depend on this, so anything it cannot place is an
  * error rather than a guess: a query it misreads must be refused, not run.
  *
- * What it cannot see is what a view reads in turn. A rule names the view, not
- * the tables behind it, which is why an allow list is the stronger form.
+ * What it cannot see is what a view reads in turn. That is for the dictionary
+ * to say, which deny lists and hidden fields are checked against.
  */
 export function extractTables(sql: string): ExtractedTables {
-  const text = stripLiteralsAndComments(sql).toUpperCase();
-  if (text.includes('\\')) {
+  const tokens = tokenizeSql(sql);
+  if (tokens.includes('\\')) {
     return {
       error: 'the query follows an association path (\\), and the tables it reaches cannot be told from its text',
     };
   }
 
-  const tokens = text.match(/[\w/+~@$]+|\S/gu) ?? [];
   const tables = new Set<string>();
   let clauses = 0;
   for (let i = 0; i < tokens.length; i++) {

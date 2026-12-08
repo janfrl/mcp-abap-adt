@@ -350,7 +350,7 @@ describe('rules over the protocol', () => {
       name: 'ExecuteQuery',
       arguments: { query: 'SELECT * FROM scarr AS a INNER JOIN usr02 AS b ON a~carrid = b~bname' },
     });
-    expect(textOf(joined)).toMatch(/Table USR02 may not be read on system "dev"/);
+    expect(textOf(joined)).toMatch(/USR02 may not be read on system "dev"/);
     const path = await client.callTool({
       name: 'ExecuteQuery',
       arguments: { query: String.raw`SELECT \_carrier-carrname FROM sflight` },
@@ -362,7 +362,7 @@ describe('rules over the protocol', () => {
 
   it('records allowed and refused calls in the audit log, without query text', async () => {
     const client = await connectRestricted(
-      { dev: restricted('dev', { tables: { deny: ['USR02'] } }) },
+      { dev: restricted('dev', { tables: { allow: ['T*'] } }) },
       new AuditLog({ enabled: true, dir: auditDir, required: false }),
     );
 

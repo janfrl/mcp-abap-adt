@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+import {
+  parseAllowedField,
+  parseFieldSelector,
+  parseTableSelector,
+  type FieldSelector,
+  type TableSelector,
+} from './selectors.js';
+
 /**
  * Authentication methods a system can use. Only Basic authentication is
  * implemented today; on-premise ADT (`/sap/bc/adt`) is a plain ICF node and
@@ -33,18 +41,63 @@ export type Role = string;
  * A list of names. An rc file has no arrays worth writing by hand, so a
  * comma-separated string counts as a list too.
  */
-const NameListSchema = z.preprocess(
-  (value) =>
-    typeof value === 'string'
-      ? value
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean)
-      : value,
-  z.array(z.string().trim().min(1)),
-);
+function listOf<Item extends z.ZodType>(item: Item) {
+  return z.preprocess(
+    (value) =>
+      typeof value === 'string'
+        ? value
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter(Boolean)
+        : value,
+    z.array(item),
+  );
+}
+
+const NameListSchema = listOf(z.string().trim().min(1));
 
 const AllowDenySchema = z.strictObject({ allow: NameListSchema.optional(), deny: NameListSchema.optional() });
+
+/** A list whose entries have to read as selectors; what is wrong with one is said in its own words. */
+function selectorList(parse: (text: string) => object) {
+  return listOf(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .superRefine((value, context) => {
+        const parsed = parse(value);
+        if ('error' in parsed) context.addIssue({ code: 'custom', message: String(parsed.error) });
+      }),
+  );
+}
+
+/**
+ * Which tables, views and CDS entities GetTableContents and ExecuteQuery may read. An entry is a name,
+ * in which `*` matches any run of characters, or one of `class:A` (the delivery class of a table),
+ * `package:ZHR*` and `component:PA*` (the package or application component an object belongs to).
+ */
+const TableRulesSchema = z.strictObject({
+  /** What a call may name. What a view named here reads in turn is not compared with this list. */
+  allow: selectorList(parseTableSelector).optional(),
+  /** What may not be read, neither directly nor through a view or CDS entity, however deeply nested. */
+  deny: selectorList(parseTableSelector).optional(),
+  /** Reviewed objects that are read as they are: neither `deny` nor hidden fields apply to them or behind them. */
+  except: selectorList(parseTableSelector).optional(),
+});
+
+const FieldRulesSchema = z.strictObject({
+  /**
+   * The only fields shown of the tables named here, as `TABLE-FIELD` with the table spelt out and
+   * `*` allowed in the field. A table no entry names keeps all its fields.
+   */
+  allow: selectorList(parseAllowedField).optional(),
+  /**
+   * Fields left out of every result: `TABLE-FIELD`, with `*` on either side, or `element:NAME`
+   * for every field typed with that data element, in every table.
+   */
+  hide: selectorList(parseFieldSelector).optional(),
+});
 
 /**
  * Restrictions that can be set for all systems, per role and per system.
@@ -56,8 +109,10 @@ export const RulesSchema = z.strictObject({
   blocked: z.boolean().optional(),
   /** Tool names. A tool disabled for every system is not offered at all. */
   tools: AllowDenySchema.optional(),
-  /** Table and view names for GetTableContents and ExecuteQuery; `*` matches any run of characters. */
-  tables: AllowDenySchema.optional(),
+  tables: TableRulesSchema.optional(),
+  fields: FieldRulesSchema.optional(),
+  /** The most rows one call may return. */
+  maxRows: z.number().int().positive().optional(),
   /** ATC check variants GetAtcFindings may run: only those on allow, where there is one, and none on deny. */
   atcVariants: AllowDenySchema.optional(),
 });
@@ -131,6 +186,8 @@ export const SystemConfigSchema = z.object({
   blocked: RulesSchema.shape.blocked,
   tools: RulesSchema.shape.tools,
   tables: RulesSchema.shape.tables,
+  fields: RulesSchema.shape.fields,
+  maxRows: RulesSchema.shape.maxRows,
   atcVariants: RulesSchema.shape.atcVariants,
 });
 
@@ -138,7 +195,16 @@ export type SystemConfig = z.infer<typeof SystemConfigSchema>;
 export type SystemConfigInput = z.input<typeof SystemConfigSchema>;
 
 /** The fields of a system entry that restrict it; in a team file they are binding. */
-export const RULE_FIELDS = ['role', 'blocked', 'tools', 'tables', 'atcVariants', 'allowFreeSql'] as const;
+export const RULE_FIELDS = [
+  'role',
+  'blocked',
+  'tools',
+  'tables',
+  'fields',
+  'maxRows',
+  'atcVariants',
+  'allowFreeSql',
+] as const;
 
 export const AppConfigFileSchema = z.object({
   /** Name of the system used when a tool call omits the `system` argument. */
@@ -219,11 +285,25 @@ export interface EffectiveRules {
   blocked?: string;
   /** Disabled tool names, each with what disabled it. */
   disabledTools: Record<string, RuleSource>;
-  tables: {
-    allow: Array<{ patterns: string[]; source: RuleSource }>;
-    deny: Array<{ patterns: string[]; source: RuleSource }>;
-  };
+  tables: { allow: TableList[]; deny: TableList[]; except: TableList[] };
+  hiddenFields: FieldList[];
+  /** Each list limits the tables it names to the fields it lists. */
+  allowedFields: FieldList[];
+  /** The smallest row limit any level sets. */
+  maxRows?: { limit: number; source: RuleSource };
   atcVariants: Record<'allow' | 'deny', Array<{ variants: string[]; source: RuleSource }>>;
+}
+
+/** One table list of one level, with what set it. */
+export interface TableList {
+  selectors: TableSelector[];
+  source: RuleSource;
+}
+
+/** One field list of one level, with what set it. */
+export interface FieldList {
+  selectors: FieldSelector[];
+  source: RuleSource;
 }
 
 export interface ResolvedSystem extends SystemConfig {

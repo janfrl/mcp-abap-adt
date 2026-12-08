@@ -71,7 +71,7 @@ const USAGE = `Usage: mcp-abap-adt <command>
   default            Show or set the default system
   config             Show or change the configuration
   sources            List, refresh or remove the team files
-  policy             Show the rules in effect
+  policy             Show the rules in effect; policy explain <system> <table> checks one read
   store-credentials  Store or change a password
   doctor             Check the setup
   version            Show the installed version
@@ -173,6 +173,16 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   if (positionals[0] === 'policy') {
+    if (positionals[1] === 'explain') {
+      const { explain } = await import('./cli/explain.js');
+      process.exitCode = await explain({
+        system: positionals[2],
+        target: positionals.slice(3).join(' '),
+        configFile,
+        sourcesDir,
+      });
+      return;
+    }
     const { policy } = await import('./cli/policy.js');
     process.exitCode = await policy({ configFile, sourcesDir });
     return;

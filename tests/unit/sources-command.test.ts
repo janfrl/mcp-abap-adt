@@ -210,6 +210,27 @@ describe('config with rules', () => {
     expect(out()).toContain('role=qa off: ExecuteQuery,GetTableContents');
   });
 
+  it('sets denied tables, exceptions, hidden fields and a row limit, and shows them', async () => {
+    await writeFile(join(rcDir, '.mcp-abap-adtrc'), RC, 'utf8');
+    const { io, out, err } = collectingIo();
+
+    expect(await config({ key: 'roles.development.tables.deny', value: 'class:a, PA*' }, { io, rcDir })).toBe(0);
+    expect(await config({ key: 'roles.development.tables.except', value: 'package:ZANON*' }, { io, rcDir })).toBe(0);
+    expect(await config({ key: 'systems.dev.role', value: 'development' }, { io, rcDir })).toBe(0);
+    expect(await config({ key: 'systems.dev.fields.hide', value: '*-IBAN,element:AD_SMTPADR' }, { io, rcDir })).toBe(0);
+    expect(await config({ key: 'systems.dev.fields.allow', value: 'KNA1-KUNNR,KNA1-LAND1' }, { io, rcDir })).toBe(0);
+    expect(await config({ key: 'systems.dev.maxRows', value: '20' }, { io, rcDir })).toBe(0);
+    expect(await config({ key: 'systems.dev.fields.hide', value: 'NAME1' }, { io, rcDir })).toBe(2);
+    expect(err()).toContain('TABLE-FIELD');
+    expect(await config({ key: 'systems.dev.tables.deny', value: 'pakage:ZHR*' }, { io, rcDir })).toBe(2);
+    expect(err()).toContain('unknown prefix');
+
+    expect(await config({}, { io, rcDir })).toBe(0);
+    expect(out()).toContain(
+      'not class:A,PA* except package:ZANON* hide *-IBAN,element:AD_SMTPADR fields KNA1-KUNNR,KNA1-LAND1 max 20 rows',
+    );
+  });
+
   it('defines a role of its own by setting a rule for it', async () => {
     await writeFile(join(rcDir, '.mcp-abap-adtrc'), RC, 'utf8');
     const { io, out } = collectingIo();

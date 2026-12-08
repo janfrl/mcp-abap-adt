@@ -8,15 +8,17 @@ import {
   PolicySystemSchema,
   RulesSchema,
   TeamPolicySchema,
+  type EffectiveRules,
   type ResolvedSystem,
   type TeamPolicy,
 } from '../../src/config/schema.js';
 import { AuditLog, auditSubject } from '../../src/policy/audit.js';
+import type { Catalog } from '../../src/policy/catalog.js';
+import { checkRead } from '../../src/policy/dataGuard.js';
 import {
   allowedAtcVariants,
   atcVariantRefusal,
   resolveRules,
-  tableRefusal,
   toolRefusal,
   type ConfigRules,
 } from '../../src/policy/rules.js';
@@ -32,6 +34,22 @@ function policy(input: Record<string, unknown>, name = 'team'): TeamPolicy {
     name,
     systems: Object.fromEntries(Object.entries(systems).map(([key, entry]) => [key, PolicySystemSchema.parse(entry)])),
   };
+}
+
+/** A dictionary in which every name is a table, which is all the rules of these tests need to know. */
+const TABLES_ONLY: Catalog = {
+  entry: async () => ({ tableClass: 'TRANSP', deliveryClass: 'A' }),
+  viewBases: async () => [],
+  ddlName: async () => undefined,
+  ddlSource: async () => undefined,
+  extensions: async () => [],
+  packageOf: async () => 'ZTEST',
+  componentOf: async () => undefined,
+  fields: async () => [],
+};
+
+async function tableRefusal(rules: EffectiveRules, table: string, system: string) {
+  return (await checkRead(() => TABLES_ONLY, rules, { tables: [table] }, system)).refusal;
 }
 
 function rulesOf(
@@ -109,7 +127,7 @@ describe('resolveRules', () => {
     expect(RulesSchema.safeParse({ allowFreeSql: false }).success).toBe(false);
   });
 
-  it('lets a team file tighten but never loosen', () => {
+  it('lets a team file tighten but never loosen', async () => {
     const team = policy({
       rules: { tools: { deny: ['ExecuteQuery'] }, tables: { deny: ['USR*'] } },
       roles: { production: { blocked: false } },
@@ -120,7 +138,7 @@ describe('resolveRules', () => {
     expect(toolRefusal(open, 'ExecuteQuery', 'dev')).toBe(
       'ExecuteQuery is switched off for system "dev" by team file "team".',
     );
-    expect(tableRefusal(open, 'usr02', 'dev')).toMatch(/team file "team" denies it/);
+    expect(await tableRefusal(open, 'usr02', 'dev')).toMatch(/team file "team" denies it/);
   });
 
   it('takes the role from the team file, matched by URL and client rather than name', () => {
@@ -158,15 +176,15 @@ describe('resolveRules', () => {
     expect(rulesOf({}, {}, [policy({ systems: { a: host } }), other]).blocked).toMatch(/conflicting roles/);
   });
 
-  it('adds up the rules of several team files, each naming itself', () => {
+  it('adds up the rules of several team files, each naming itself', async () => {
     const firm = policy({ rules: { tables: { deny: ['USR*'] } } }, 'firm');
     const team = policy({ blockUnlistedSystems: true, systems: { dev: { url: 'https://other.example.com' } } });
     const rules = rulesOf({}, {}, [firm, team]);
     expect(rules.blocked).toBe(
       'team file "team" only allows the systems it lists, and https://sap.example.com:44300 client 100 is not one of them',
     );
-    expect(tableRefusal(rulesOf({}, {}, [firm]), 'USR02', 'dev')).toBe(
-      'Table USR02 may not be read on system "dev": team file "firm" denies it.',
+    expect(await tableRefusal(rulesOf({}, {}, [firm]), 'USR02', 'dev')).toBe(
+      'USR02 may not be read on system "dev": team file "firm" denies it.',
     );
   });
 
@@ -183,12 +201,12 @@ describe('resolveRules', () => {
 });
 
 describe('table and variant checks', () => {
-  it('matches patterns case-insensitively, with * for any run of characters', () => {
+  it('matches patterns case-insensitively, with * for any run of characters', async () => {
     const rules = rulesOf({ tables: { allow: ['Z*', '/ABC/*', 'T000'], deny: ['ZSECRET'] } });
-    expect(tableRefusal(rules, 'zflight', 'dev')).toBeUndefined();
-    expect(tableRefusal(rules, '/abc/x', 'dev')).toBeUndefined();
-    expect(tableRefusal(rules, 'T0001', 'dev')).toMatch(/only allows Z\*, \/ABC\/\*, T000/);
-    expect(tableRefusal(rules, 'zsecret', 'dev')).toMatch(/denies it/);
+    expect(await tableRefusal(rules, 'zflight', 'dev')).toBeUndefined();
+    expect(await tableRefusal(rules, '/abc/x', 'dev')).toBeUndefined();
+    expect(await tableRefusal(rules, 'T0001', 'dev')).toMatch(/only allows Z\*, \/ABC\/\*, T000/);
+    expect(await tableRefusal(rules, 'zsecret', 'dev')).toMatch(/denies it/);
   });
 
   it('allows only the variants every list has in common', () => {

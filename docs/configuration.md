@@ -102,7 +102,7 @@ Details worth knowing when authoring the shared file:
 - A system that names no credential source gets `"keychain": true` automatically — a shared list exists for per-user credentials — and `setup` says which systems it enabled that way.
 - The team file is kept whole and replaced whole: `mcp-abap-adt sources refresh` fetches it again, and a system the team deletes disappears on every machine that refreshes.
 - Connection settings in it are defaults. A local setting in the rc file, such as `config systems.dev.language DE` or `allowSelfSigned`, overrides them, and survives every refresh.
-- Rules are the exception. A `policy` section and the rule fields of each system (`role`, `blocked`, `tools`, `tables`, `atcVariants`, `allowFreeSql`) bind: local settings cannot loosen them. [docs/rules.md](rules.md#team-files) describes them.
+- Rules are the exception. A `policy` section and the rule fields of each system (`role`, `blocked`, `tools`, `tables`, `fields`, `maxRows`, `atcVariants`, `allowFreeSql`) bind: local settings cannot loosen them. [docs/rules.md](rules.md#team-files) describes them.
 - Earlier versions copied the systems into the rc file. `setup` drops what there only repeats the team file, so the copy no longer shadows later changes; anything that differs stays as a local setting, and the previous rc file is kept as `.bak`.
 
 Who may edit the shared file is a security decision, not housekeeping: the URLs in it are where colleagues' SAP passwords get sent. Keep write access to the file reviewed and small.

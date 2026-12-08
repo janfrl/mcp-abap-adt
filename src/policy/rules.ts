@@ -10,14 +10,22 @@ import {
   type Rules,
   type TeamPolicy,
 } from '../config/schema.js';
+import { parseAllowedField, parseFieldSelector, parseTableSelector } from '../config/selectors.js';
 import { TOOL_NAMES, isToolName } from './tools.js';
 
+/** Rules that restrict nothing yet. */
+export function noRules(): EffectiveRules {
+  return {
+    disabledTools: {},
+    tables: { allow: [], deny: [], except: [] },
+    hiddenFields: [],
+    allowedFields: [],
+    atcVariants: { allow: [], deny: [] },
+  };
+}
+
 /** The rules of a system nothing restricts. */
-export const UNRESTRICTED: EffectiveRules = Object.freeze({
-  disabledTools: {},
-  tables: { allow: [], deny: [] },
-  atcVariants: { allow: [], deny: [] },
-});
+export const UNRESTRICTED: EffectiveRules = Object.freeze(noRules());
 
 /** The rules a configuration sets for all systems and per role. */
 export interface ConfigRules {
@@ -136,11 +144,7 @@ export function resolveRules(
     { rules: system, source: 'configuration' },
   ];
 
-  const effective: EffectiveRules = {
-    disabledTools: {},
-    tables: { allow: [], deny: [] },
-    atcVariants: { allow: [], deny: [] },
-  };
+  const effective = noRules();
   if (role) effective.role = role;
 
   const blocked =
@@ -162,8 +166,28 @@ export function resolveRules(
     }
     // A system setting older than the rules: free SQL off and ExecuteQuery denied are the same restriction.
     if (rules.allowFreeSql === false) effective.disabledTools.ExecuteQuery ??= source;
-    if (rules.tables?.allow) effective.tables.allow.push({ patterns: upper(rules.tables.allow), source });
-    if (rules.tables?.deny) effective.tables.deny.push({ patterns: upper(rules.tables.deny), source });
+    for (const list of ['allow', 'deny', 'except'] as const) {
+      const entries = rules.tables?.[list];
+      // An empty allow list still allows nothing; an empty deny or except list says nothing.
+      if (entries && (list === 'allow' || entries.length > 0)) {
+        effective.tables[list].push({ selectors: entries.map((entry) => selector(parseTableSelector, entry)), source });
+      }
+    }
+    if (rules.fields?.hide?.length) {
+      effective.hiddenFields.push({
+        selectors: rules.fields.hide.map((entry) => selector(parseFieldSelector, entry)),
+        source,
+      });
+    }
+    if (rules.fields?.allow?.length) {
+      effective.allowedFields.push({
+        selectors: rules.fields.allow.map((entry) => selector(parseAllowedField, entry)),
+        source,
+      });
+    }
+    if (rules.maxRows !== undefined && (!effective.maxRows || rules.maxRows < effective.maxRows.limit)) {
+      effective.maxRows = { limit: rules.maxRows, source };
+    }
     const variants = rules.atcVariants;
     // An empty allow list still allows nothing; an empty deny list says nothing.
     if (variants?.allow) effective.atcVariants.allow.push({ variants: upper(variants.allow), source });
@@ -174,6 +198,13 @@ export function resolveRules(
 
 function upper(names: string[]): string[] {
   return names.map((name) => name.toUpperCase());
+}
+
+/** The schema has checked every entry by the time it gets here; one that does not parse is a bug, not a setting. */
+function selector<Parsed extends object>(parse: (text: string) => Parsed | { error: string }, entry: string): Parsed {
+  const parsed = parse(entry);
+  if ('error' in parsed) throw new Error(`Invalid rule entry: ${parsed.error}`);
+  return parsed;
 }
 
 /** Reports tool names no tool has: a typo in a deny list would otherwise restrict nothing. */
@@ -187,39 +218,11 @@ export function reportUnknownTools(rules: Rules | undefined, where: string, erro
   }
 }
 
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern.replaceAll(/[.+?^${}()|[\]\\]/gu, '\\$&').replaceAll('*', '.*');
-  return new RegExp(`^${escaped}$`, 'u');
-}
-
-function matchesAny(name: string, patterns: string[]): boolean {
-  return patterns.some((pattern) => globToRegExp(pattern).test(name));
-}
-
 /** Why a tool may not run on a system, or undefined when it may. */
 export function toolRefusal(rules: EffectiveRules, tool: string, system: string): string | undefined {
   if (rules.blocked) return `System "${system}" is blocked: ${rules.blocked}.`;
   const source = rules.disabledTools[tool];
   if (source) return `${tool} is switched off for system "${system}" by ${describeSource(source)}.`;
-  return undefined;
-}
-
-export function hasTableRules(rules: EffectiveRules): boolean {
-  return rules.tables.allow.length > 0 || rules.tables.deny.length > 0;
-}
-
-/** Why a table may not be read on a system, or undefined when it may. */
-export function tableRefusal(rules: EffectiveRules, table: string, system: string): string | undefined {
-  const name = table.toUpperCase();
-  for (const { patterns, source } of rules.tables.deny) {
-    if (matchesAny(name, patterns))
-      return `Table ${name} may not be read on system "${system}": ${describeSource(source)} denies it.`;
-  }
-  for (const { patterns, source } of rules.tables.allow) {
-    if (!matchesAny(name, patterns)) {
-      return `Table ${name} may not be read on system "${system}": ${describeSource(source)} only allows ${patterns.join(', ')}.`;
-    }
-  }
   return undefined;
 }
 

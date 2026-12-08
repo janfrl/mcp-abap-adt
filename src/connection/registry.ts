@@ -9,6 +9,7 @@ import type {
   SystemOrigin,
   TeamFileInfo,
 } from '../config/schema.js';
+import { formatSelector, type FieldSelector, type TableSelector } from '../config/selectors.js';
 import { allowedAtcVariants, deniedAtcVariants, UNRESTRICTED } from '../policy/rules.js';
 import { SapConnection, type SapConnectionDeps } from './SapConnection.js';
 
@@ -39,14 +40,41 @@ export interface SystemInfo {
   /** Why every tool call on the system is refused. */
   blocked?: string;
   disabledTools?: string[];
-  /** A table has to match a pattern in each allow list and none in deny. */
-  tables?: { allow?: string[][]; deny?: string[] };
+  /**
+   * What GetTableContents and ExecuteQuery may read. An entry is a name with `*` as a wildcard, or
+   * `class:` (delivery class), `package:` or `component:` (application component). A call has to name
+   * something on each allow list; nothing it reads, a view's tables included, may be on deny, unless
+   * it is read through something on except.
+   */
+  tables?: { allow?: string[][]; deny?: string[]; except?: string[] };
+  /** Fields left out of every result: `TABLE-FIELD`, or `element:` for a data element. */
+  hiddenFields?: string[];
+  /** As `TABLE-FIELD`: of a table named here, only these fields are shown. Other tables keep all of theirs. */
+  allowedFields?: string[];
+  maxRows?: number;
   /** The check variants GetAtcFindings may run: only those under allow, where it is given, and none under deny. */
   atcVariants?: { allow?: string[]; deny?: string[] };
 }
 
 export interface ConnectionRegistryDeps extends SapConnectionDeps {
   providers?: CredentialProvider[];
+}
+
+function unique(selectors: Array<TableSelector | FieldSelector>): string[] {
+  return [...new Set(selectors.map(formatSelector))];
+}
+
+/** The table rules of a system as they are written in a configuration; lists that say nothing are left out. */
+function tableRulesOf(rules: EffectiveRules): SystemInfo['tables'] {
+  const allow = rules.tables.allow.map((list) => unique(list.selectors));
+  const deny = unique(rules.tables.deny.flatMap((list) => list.selectors));
+  const except = unique(rules.tables.except.flatMap((list) => list.selectors));
+  if (allow.length === 0 && deny.length === 0 && except.length === 0) return undefined;
+  return {
+    ...(allow.length > 0 ? { allow } : {}),
+    ...(deny.length > 0 ? { deny } : {}),
+    ...(except.length > 0 ? { except } : {}),
+  };
 }
 
 /** Owns one lazily created SapConnection per configured system. */
@@ -115,8 +143,6 @@ export class ConnectionRegistry {
     return [...this.config.systems].map(([name, system]) => {
       const rules = system.rules ?? UNRESTRICTED;
       const disabledTools = Object.keys(rules.disabledTools);
-      const tableAllow = rules.tables.allow.map((list) => list.patterns);
-      const tableDeny = rules.tables.deny.flatMap((list) => list.patterns);
       const atcVariants = allowedAtcVariants(rules);
       const info: SystemInfo = {
         name,
@@ -135,11 +161,13 @@ export class ConnectionRegistry {
       if (rules.role) info.role = rules.role;
       if (rules.blocked) info.blocked = rules.blocked;
       if (disabledTools.length > 0) info.disabledTools = disabledTools;
-      if (tableAllow.length > 0 || tableDeny.length > 0) {
-        info.tables = {};
-        if (tableAllow.length > 0) info.tables.allow = tableAllow;
-        if (tableDeny.length > 0) info.tables.deny = tableDeny;
-      }
+      const tables = tableRulesOf(rules);
+      if (tables) info.tables = tables;
+      const hiddenFields = unique(rules.hiddenFields.flatMap((rule) => rule.selectors));
+      if (hiddenFields.length > 0) info.hiddenFields = hiddenFields;
+      const allowedFields = unique(rules.allowedFields.flatMap((rule) => rule.selectors));
+      if (allowedFields.length > 0) info.allowedFields = allowedFields;
+      if (rules.maxRows) info.maxRows = rules.maxRows.limit;
       const deniedVariants = deniedAtcVariants(rules);
       if (atcVariants || deniedVariants.length > 0) {
         info.atcVariants = {

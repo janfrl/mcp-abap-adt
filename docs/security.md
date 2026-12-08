@@ -42,11 +42,11 @@ An answer naming a variant that never ran is the one failure this tool exists to
 
 ## Rules and team files
 
-Tools, tables and ATC check variants can be restricted per system and per role, production systems are blocked by default, and team files can make rules binding; [docs/rules.md](rules.md) has the details. Three properties matter for judging them:
+Tools, tables, the data behind views, single fields, rows per call and ATC check variants can be restricted per system and per role, production systems are blocked by default, and team files can make rules binding; [docs/rules.md](rules.md) has the details. Three properties matter for judging them:
 
 - **Enforced in the server, not the client.** A tool switched off for every system is not offered; one switched off for some systems is refused with a reason. Neither depends on which MCP client is used.
 - **Changed only from the command line.** No MCP tool changes a rule, so a model cannot loosen its own restrictions. Team files are written by `setup --from` and refreshed by `sources refresh`; nothing edits them in place.
-- **Failing closed.** Rules or a team file that cannot be read block every system until they are fixed, and a required audit log that cannot be written refuses the call.
+- **Failing closed.** Rules or a team file that cannot be read block every system until they are fixed, and a required audit log that cannot be written refuses the call. A read that the server cannot check against a deny list or a field rule, because a lookup fails or a view reads something it cannot see into, is refused.
 
 They remain a guardrail on the user's own machine, not a security boundary. Whoever controls that machine can edit its files, so the SAP authorization of the configured user stays the line that actually holds.
 

@@ -1,6 +1,6 @@
 import { loadAppConfig } from '../config/load.js';
 import { defaultRcDir } from './rcFile.js';
-import { atcParts, teamMark } from './rulesSummary.js';
+import { atcParts, dataRuleParts, teamMark } from './rulesSummary.js';
 import type { SetupDeps } from './setup.js';
 import { defaultIo } from './storeCredentials.js';
 import { renderTable } from './table.js';
@@ -46,10 +46,7 @@ export async function policy(options: PolicyOptions = {}, deps: SetupDeps = {}):
   const rows = [...config.systems].map(([name, system]) => {
     const rules = system.rules;
     const tools = Object.entries(rules?.disabledTools ?? {});
-    const tables = [
-      ...(rules?.tables.allow ?? []).map((list) => `only ${list.patterns.join(',')}${teamMark(list.source)}`),
-      ...(rules?.tables.deny ?? []).map((list) => `not ${list.patterns.join(',')}${teamMark(list.source)}`),
-    ];
+    const tables = rules ? dataRuleParts(rules) : [];
     return [
       name,
       rules?.role ?? '',

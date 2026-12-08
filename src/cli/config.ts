@@ -18,6 +18,10 @@ const RULE_KEYS: Record<string, ValueType> = {
   'tools.deny': 'list',
   'tables.allow': 'list',
   'tables.deny': 'list',
+  'tables.except': 'list',
+  'fields.allow': 'list',
+  'fields.hide': 'list',
+  maxRows: 'number',
   'atcVariants.allow': 'list',
   'atcVariants.deny': 'list',
 };
