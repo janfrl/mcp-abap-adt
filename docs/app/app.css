@@ -1,0 +1,216 @@
+/*
+ * The accent as light. Glow and hatching are not text: they keep the bright step
+ * Nuxt UI starts from in either mode, whatever step text takes.
+ */
+:root {
+  --ui-primary-bright: var(--ui-color-primary-500);
+}
+
+.dark {
+  --ui-primary-bright: var(--ui-color-primary-400);
+}
+
+/*
+ * The picture of a card or section on the landing page. In a card it sits in
+ * the middle of the room the text leaves, so a short picture next to a tall one
+ * does not hang at one end. A code block in it loses its margin and scrolls
+ * rather than wraps; its type stays at the size code has everywhere else.
+ */
+.landing-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  margin-block: auto;
+}
+
+.landing-visual > div {
+  margin-block: 0;
+}
+
+.landing-visual pre {
+  white-space: pre;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border-accented) transparent;
+}
+
+/*
+ * A landing page card is a link to the page behind it. The arrow after its
+ * title says so before the pointer is over it.
+ */
+.landing-card > [data-slot='container'] > [data-slot='wrapper'] [data-slot='title']::after {
+  content: '\2192';
+  display: inline-block;
+  margin-inline-start: 0.375rem;
+  color: var(--ui-text-dimmed);
+  transition: transform 0.2s, color 0.2s;
+}
+
+.landing-card:hover > [data-slot='container'] > [data-slot='wrapper'] [data-slot='title']::after {
+  color: var(--ui-primary);
+  transform: translateX(0.125rem);
+}
+
+/* The copy button of a code block would sit under the card's link. */
+.landing-card .landing-visual > div > button {
+  display: none;
+}
+
+/*
+ * States. Allowed and refused are told apart by weight and sign, not by colour:
+ * a quiet check for what went through, the full weight of the text and a ban
+ * sign for what did not, on the inverted badge StateBadge.vue draws.
+ */
+.state-allowed {
+  color: var(--ui-text-muted);
+}
+
+.state-refused {
+  color: var(--ui-text-highlighted);
+  font-weight: 500;
+}
+
+/*
+ * Hatching: diagonal hairlines, the one pattern of the site.
+ * .hatch paints it on an element of its own, .hatch-backdrop behind the content
+ * of a positioned element through a pseudo-element, and .hatch-layer lays an
+ * element with .hatch over a whole section.
+ * Tone: neutral by default, .hatch-primary in the accent, .hatch-bright towards
+ * the text colour; .hatch-strong for more of the accent.
+ * Fade: one .hatch-fade-* class, which says where the pattern stays visible, and
+ * .hatch-fade-pointer on top of it or alone, which keeps it to the pointer.
+ */
+.hatch,
+.hatch-backdrop::after {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--hatch-color, var(--ui-border-accented)) 0 1px,
+    transparent 1px var(--hatch-gap, 0.5rem)
+  );
+  mask-image: var(--hatch-pointer, linear-gradient(#000 0 0)), var(--hatch-fade, linear-gradient(#000 0 0));
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+.hatch-backdrop {
+  isolation: isolate;
+}
+
+.hatch-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.hatch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.hatch-primary {
+  --hatch-color: color-mix(in oklab, var(--ui-primary-bright) var(--hatch-strength, 25%), transparent);
+}
+
+.hatch-strong {
+  --hatch-strength: 45%;
+}
+
+.dark .hatch-strong {
+  --hatch-strength: 30%;
+}
+
+/* Towards white on the dark page and towards black on the light one: what the
+   pointer does to the lines of the closing section. */
+.hatch-bright {
+  --hatch-color: color-mix(in oklab, var(--ui-text-highlighted) var(--hatch-strength, 16%), transparent);
+  --hatch-reach: 16rem;
+}
+
+.dark .hatch-bright {
+  --hatch-color: color-mix(in oklab, var(--ui-text-highlighted) var(--hatch-strength, 28%), transparent);
+}
+
+/* Rising from the lower edge, on the footprint of the glow of the closing section. */
+.hatch-fade-bottom {
+  --hatch-fade: radial-gradient(ellipse 50% 100% at 50% 100%, black, transparent 75%);
+}
+
+/* Out of nothing at the top, strongest around the middle, running out towards
+   the bottom and to both sides: the hero's hatching, under the line below the
+   header. */
+.hatch-fade-middle {
+  --hatch-fade: radial-gradient(ellipse 60% 45% at 50% 55%, black, transparent);
+}
+
+/* Around the pointer, and only while the pointer is inside the element. The
+   position comes from --spotlight-x and --spotlight-y, which a card with a
+   spotlight sets on itself and PointerHatch.vue on its layer, both measured again
+   when the page scrolls. The four straight gradients are the test for "inside":
+   each is black all over or not at all, depending on which side of an edge the
+   pointer is. :hover would not do, a browser does not update it while the page
+   scrolls under a resting pointer. */
+.hatch-fade-pointer {
+  --hatch-x: var(--spotlight-x, -100rem);
+  --hatch-y: var(--spotlight-y, -100rem);
+  --hatch-pointer:
+    radial-gradient(var(--hatch-reach, 13rem) circle at var(--hatch-x) var(--hatch-y), black, transparent),
+    linear-gradient(to right, black calc(var(--hatch-x) * 9999), transparent 0),
+    linear-gradient(to right, black calc((100% - var(--hatch-x)) * 9999), transparent 0),
+    linear-gradient(to bottom, black calc(var(--hatch-y) * 9999), transparent 0),
+    linear-gradient(to bottom, black calc((100% - var(--hatch-y)) * 9999), transparent 0);
+}
+
+/* The hero's backdrop, the same in both colour modes: a line of the accent under
+   the page header that runs out to both sides, a glow hanging from it, and
+   hatching that comes up below it. The closing section ends the page with glow
+   and hatching rising from its lower edge. Glow and hatching take their place
+   from .landing-hero-field. */
+.landing-hero-field {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(-1 * var(--ui-header-height));
+  z-index: -1;
+  height: calc(36rem + var(--ui-header-height));
+  pointer-events: none;
+}
+
+.landing-hero-line {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: -1;
+  height: 2px;
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in oklab, var(--ui-primary-bright) var(--hero-line-strength, 55%), transparent),
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* The glow hangs from the line and stays out of the header's glass. */
+.landing-hero-glow {
+  top: 0;
+  height: 36rem;
+  background-image: radial-gradient(
+    ellipse 45% 22rem at 50% 0,
+    color-mix(in oklab, var(--ui-primary-bright) var(--hero-glow-strength, 10%), transparent),
+    transparent
+  );
+}
+
+.dark .landing-hero-glow {
+  --hero-glow-strength: 16%;
+}
+
+.landing-hero-hatch {
+  --hatch-strength: 26%;
+}
+
+.dark .landing-hero-hatch {
+  --hatch-strength: 14%;
+}
