@@ -69,6 +69,11 @@
           "isRequired": false
         },
         {
+          "name": "MCP_ABAP_ADT_SOURCES",
+          "description": "Directory of the team files, when it is not the one setup --from writes to",
+          "isRequired": false
+        },
+        {
           "name": "SAP_IMPORT_FIORI_SYSTEMS",
           "description": "Set to true to adopt the systems saved by the SAP Fiori tools VS Code extension",
           "isRequired": false
