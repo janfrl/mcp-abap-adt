@@ -15,6 +15,21 @@ pnpm run inspect      # build, then the MCP Inspector web UI
 pnpm run inspect:cli  # same without a browser; examples in the debugging page of the docs
 ```
 
+## Documentation
+
+The pages live in `docs/content` as Markdown that reads on GitHub as it is. The folders and their numeric prefixes give the order, a page carries `title` and `description` in its front matter instead of a first-level heading, and pages link to each other by relative path.
+
+`docs/` is also a [Docus](https://docus.dev) site built from the same files; `docs/nuxt.config.ts` turns the relative links into the site's routes. It is a project of its own with its own lockfile, so installing the server never installs Nuxt, and nothing of it is part of the npm package or of `pnpm run check`.
+
+```bash
+cd docs
+pnpm install
+pnpm run dev        # preview at http://localhost:3000
+pnpm run generate   # static site in docs/.output/public
+```
+
+The site is not published anywhere yet. Once it is, set `NUXT_SITE_URL` for the build, which also switches the sitemap on.
+
 ## Releasing
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/), because the release is derived from them:

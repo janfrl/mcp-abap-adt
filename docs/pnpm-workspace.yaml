@@ -1,0 +1,11 @@
+# The documentation site is a project of its own, so that installing the
+# server does not install Nuxt: it has its own lockfile and is not part of the
+# workspace in the repository root.
+packages:
+  - .
+
+# esbuild ships its binary as a platform package and vue-demi defaults to
+# Vue 3; neither needs its install script.
+allowBuilds:
+  esbuild: false
+  vue-demi: false
