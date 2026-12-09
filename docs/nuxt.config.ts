@@ -24,13 +24,12 @@ const RELATIVE_MARKDOWN_LINK = /\]\((?![a-z][a-z0-9+.-]*:|\/|#)([^)\s#]+\.md)(#[
 
 export default defineNuxtConfig({
   extends: ['docus'],
+  // The sitemap and the social images hold absolute URLs, and the build fails
+  // without one. Set NUXT_SITE_URL where the site is deployed; local builds
+  // use the address of the dev server.
   site: {
     name: 'mcp-abap-adt',
-  },
-  // A sitemap holds absolute URLs, so it is only built once the site has one:
-  // set NUXT_SITE_URL where the site is deployed. Local builds go without.
-  sitemap: {
-    enabled: Boolean(process.env.NUXT_SITE_URL),
+    url: process.env.NUXT_SITE_URL || 'http://localhost:3000',
   },
   content: {
     build: {

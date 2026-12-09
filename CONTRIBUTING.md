@@ -22,13 +22,15 @@ The pages live in `docs/content` as Markdown that reads on GitHub as it is. The 
 `docs/` is also a [Docus](https://docus.dev) site built from the same files; `docs/nuxt.config.ts` turns the relative links into the site's routes. It is a project of its own with its own lockfile, so installing the server never installs Nuxt, and nothing of it is part of the npm package or of `pnpm run check`.
 
 ```bash
-cd docs
-pnpm install
-pnpm run dev        # preview at http://localhost:3000
-pnpm run generate   # static site in docs/.output/public
+pnpm run docs:dev        # install what the site needs, then preview at http://localhost:3000
+pnpm run docs:build      # the build a host with a server runs
+pnpm run docs:generate   # static site in docs/.output/public
+pnpm run docs:preview    # serve what the last build or generate produced
 ```
 
-The site is not published anywhere yet. Once it is, set `NUXT_SITE_URL` for the build, which also switches the sitemap on.
+These run from the repository root and work inside `docs/`, where the same scripts exist without the prefix.
+
+The site is not published anywhere yet. Once it is, set `NUXT_SITE_URL` for the build: the sitemap and the social images carry that address, and without it they carry the local one.
 
 ## Releasing
 
