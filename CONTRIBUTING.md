@@ -12,7 +12,7 @@ pnpm run lint         # oxlint, including type-aware rules
 pnpm run lint:fix
 pnpm run fmt          # oxfmt; fmt:check verifies without writing
 pnpm run inspect      # build, then the MCP Inspector web UI
-pnpm run inspect:cli  # same without a browser; examples in docs/debugging.md
+pnpm run inspect:cli  # same without a browser; examples in the debugging page of the docs
 ```
 
 ## Releasing
@@ -35,7 +35,7 @@ changelogen bumps only package.json. `server.json`, the MCP registry manifest, c
 
 The `changelog.types` map in `package.json` hides `test`, `style` and `ci` commits: they cannot change anything for someone installing the package, so they do not belong in its changelog. Breaking changes are collected into their own section regardless of type, from either a `!` marker or a `BREAKING CHANGE:` footer.
 
-Two dependencies are deliberately held back, so a routine "everything to latest" pass does not undo them. `@types/node` tracks the oldest supported Node (the `engines` floor of 22.19) rather than the newest that exists: typing against a newer major would let the compiler accept APIs that are missing at runtime on that floor. `c12` stays on its 3.x line because 4.x is still a prerelease.
+Two dependencies are deliberately held back, so a routine "everything to latest" pass does not undo them. `@types/node` tracks the oldest supported Node (the `engines` floor of 22.19) rather than the newest that exists: typing against a newer major would let the compiler accept APIs that are missing at runtime on that floor. `c12` is pinned to one exact 4.0 release candidate rather than a range: its 4.x line is still a prerelease, so the next candidate arrives as a deliberate update.
 
 The inspector is run through `pnpm dlx` rather than installed: it pulls in React, Vite and around twenty other packages that CI would otherwise download on every matrix job for a tool CI never uses. The major version is pinned in the script, because the argument order changed between its 1.x and 2.x lines.
 

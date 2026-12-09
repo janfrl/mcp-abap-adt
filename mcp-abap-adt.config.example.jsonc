@@ -3,7 +3,7 @@
   "defaultSystem": "dev",
   "importFioriSystems": false,
 
-  // Optional restrictions, see docs/rules.md. Production systems are blocked by default.
+  // Optional restrictions, see docs/content/2.configuration/3.rules.md. Production systems are blocked by default.
   "roles": {
     "qa": { "tables": { "deny": ["USR*"] } }
   },
