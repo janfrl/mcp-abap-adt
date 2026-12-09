@@ -2,7 +2,7 @@
 
 An MCP server that lets tools like [Claude Desktop](https://claude.com/download), [Claude Code](https://claude.com/claude-code) or [Cline](https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev) read from your SAP ABAP systems through ADT (ABAP Development Tools): program and class sources, table structures and contents, CDS views, packages, where-used lists, syntax and ATC checks, and more. Nothing it does changes repository objects, Customizing or business data.
 
-This is a fork of [mario-andreschak/mcp-abap-adt](https://github.com/mario-andreschak/mcp-abap-adt) that adds:
+What it adds on top of plain ADT access:
 
 - **Several SAP systems at once** — name them once and pick one per tool call.
 - **No passwords in files** — credentials come from the OS keychain, shared with the SAP Fiori tools VS Code extension.
@@ -273,7 +273,7 @@ On-premise ADT does not accept OAuth tokens, so Basic authentication is the only
 
 All clients follow the same shape: a command to run, optional `args`, and an `env` block for variables. The examples assume the global install; with npx, replace the command with `npx` and put `-y`, `@janfr/mcp-abap-adt` in front of the `args`.
 
-**The examples keep the password out of the client's config**, because a password sitting in a shared or synced JSON file is the thing this fork exists to avoid. They rely on the keychain, filled by SAP Fiori tools or by `store-credentials` — see [Credentials](#5-credentials).
+**The examples keep the password out of the client's config**, because a password sitting in a shared or synced JSON file is the thing this server exists to avoid. They rely on the keychain, filled by SAP Fiori tools or by `store-credentials` — see [Credentials](#5-credentials).
 
 If you use more than one client — say Claude Desktop and Claude Code — put the systems in a [user-level `.mcp-abap-adtrc`](docs/configuration.md) or run `setup --from` once, and keep every client's entry down to the bare command. Then there is one place to change a system rather than one per client.
 
