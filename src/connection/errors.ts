@@ -23,7 +23,8 @@ export class AdtTimeoutError extends Error {
     // let alone that it is configurable.
     super(
       `No answer from system "${systemName}" within ${budgetMs} ms (${path}). ` +
-        'A long-running query may simply need more time: pass timeoutMs on the ExecuteQuery call, ' +
+        'A long-running call may simply need more time: pass timeoutMs on it ' +
+        '(ExecuteQuery, GetTableContents, GetWhereUsed and GetAtcFindings take it), ' +
         `or raise it for this system: mcp-abap-adt config systems.${systemName}.timeoutMs 120000`,
     );
     this.name = 'AdtTimeoutError';
