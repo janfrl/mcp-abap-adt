@@ -221,12 +221,14 @@ describe('setup --from', () => {
       expect(out()).toContain(`systems from:        ${URL_OK}`);
     });
 
-    it('sends a token from the environment, so a private repository works', async () => {
+    const URL_GITHUB = 'https://raw.githubusercontent.com/team/setup/main/sap-systems.jsonc';
+
+    it('sends a GitHub token to GitHub, so a private repository works', async () => {
       const { fetch, calls } = fakeFetch(200);
       const { io } = scriptedIo();
 
       const code = await setup(
-        { from: URL_OK, skipCredentials: true },
+        { from: URL_GITHUB, skipCredentials: true },
         { io, backend: fakeBackend().backend, rcDir, fetch, env: { GITHUB_TOKEN: 'ghp_x' } },
       );
 
@@ -234,17 +236,79 @@ describe('setup --from', () => {
       expect(calls[0].headers.Authorization).toBe('Bearer ghp_x');
     });
 
-    it('explains a 404 as the private-repository case', async () => {
+    it('keeps a GitHub token away from every other host', async () => {
+      for (const from of [URL_OK, 'https://github.com.example.com/team/sap-systems.jsonc']) {
+        const { fetch, calls } = fakeFetch(200);
+        const { io } = scriptedIo();
+
+        const code = await setup(
+          { from, skipCredentials: true },
+          { io, backend: fakeBackend().backend, rcDir, fetch, env: { GITHUB_TOKEN: 'ghp_x', GH_TOKEN: 'ghp_y' } },
+        );
+
+        expect(code).toBe(0);
+        expect(calls[0].headers.Authorization).toBeUndefined();
+      }
+    });
+
+    it('sends the token named for the download to whatever host the URL points at', async () => {
+      const { fetch, calls } = fakeFetch(200);
+      const { io } = scriptedIo();
+
+      const code = await setup(
+        { from: URL_OK, skipCredentials: true },
+        {
+          io,
+          backend: fakeBackend().backend,
+          rcDir,
+          fetch,
+          env: { MCP_ABAP_ADT_SOURCES_TOKEN: 'glpat-x', GITHUB_TOKEN: 'ghp_x' },
+        },
+      );
+
+      expect(code).toBe(0);
+      expect(calls[0].headers.Authorization).toBe('Bearer glpat-x');
+    });
+
+    it('takes the file name from the raw URL of the GitLab files API', async () => {
+      const { fetch, calls } = fakeFetch(200);
+      const { io } = scriptedIo();
+      const from =
+        'https://gitlab.example.com/api/v4/projects/42/repository/files/config%2Fsap-systems.jsonc/raw?ref=main';
+
+      const code = await setup(
+        { from, skipCredentials: true },
+        { io, backend: fakeBackend().backend, rcDir, fetch, env: {} },
+      );
+
+      expect(code).toBe(0);
+      expect(calls[0].url).toBe(from);
+      expect(await teamFileOf('sap-systems')).toMatchObject({ source: from });
+    });
+
+    it('explains a 404 from GitHub as the private-repository case', async () => {
       const { fetch } = fakeFetch(404, 'Not Found');
       const { io, err } = scriptedIo();
 
-      const code = await setup({ from: URL_OK }, { io, backend: fakeBackend().backend, rcDir, fetch, env: {} });
+      const code = await setup({ from: URL_GITHUB }, { io, backend: fakeBackend().backend, rcDir, fetch, env: {} });
 
       expect(code).toBe(2);
       expect(err()).toContain('HTTP 404');
       expect(err()).toContain('GITHUB_TOKEN');
       expect(err()).toContain('clone');
       expect(existsSync(join(rcDir, '.mcp-abap-adtrc'))).toBe(false);
+    });
+
+    it('names the token of this server when another host refuses the download', async () => {
+      const { fetch } = fakeFetch(401, 'Unauthorized');
+      const { io, err } = scriptedIo();
+
+      const code = await setup({ from: URL_OK }, { io, backend: fakeBackend().backend, rcDir, fetch, env: {} });
+
+      expect(code).toBe(2);
+      expect(err()).toContain('HTTP 401');
+      expect(err()).toContain('MCP_ABAP_ADT_SOURCES_TOKEN');
+      expect(err()).not.toContain('GITHUB_TOKEN');
     });
 
     it('refuses plain http', async () => {

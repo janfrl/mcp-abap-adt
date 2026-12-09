@@ -17,6 +17,7 @@ import {
   type ResolvedSystem,
 } from '../config/schema.js';
 import {
+  fileNameOf,
   isTeamFileName,
   readTeamFiles,
   ruleFieldsOf,
@@ -154,6 +155,28 @@ interface TeamFileSource {
   cleanup?: () => Promise<void>;
 }
 
+/** Names an access token for whatever host a team file is fetched from. */
+const SOURCES_TOKEN_ENV = 'MCP_ABAP_ADT_SOURCES_TOKEN';
+
+const GITHUB_DOMAINS = ['github.com', 'githubusercontent.com', 'ghe.com'];
+
+function isGitHubHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return GITHUB_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+/**
+ * The token that makes a private file readable. GITHUB_TOKEN and GH_TOKEN, the
+ * names the gh CLI and GitHub Actions use, sit in many environments for other
+ * reasons, so they only go to GitHub: sent to any host, they would be handed
+ * to whoever wrote the URL someone was told to run setup with. The variable of
+ * this server is set for the download, so it goes wherever the URL points.
+ */
+function downloadToken(url: URL, env: NodeJS.ProcessEnv): string | undefined {
+  if (env[SOURCES_TOKEN_ENV]) return env[SOURCES_TOKEN_ENV];
+  return isGitHubHost(url.hostname) ? env.GITHUB_TOKEN || env.GH_TOKEN : undefined;
+}
+
 /** A local path, or an https URL that is downloaded to a temporary file so both take the same path from here. */
 async function resolveTeamFile(from: string, deps: SetupDeps, io: CliIo): Promise<TeamFileSource | number> {
   let url: URL | undefined;
@@ -169,7 +192,7 @@ async function resolveTeamFile(from: string, deps: SetupDeps, io: CliIo): Promis
   // Data only, never code: a shared file gets edited by whoever can push to
   // the team repo, and .ts configs execute on load. The same reasoning bans
   // `extends`, which can pull further files from anywhere.
-  const extension = extname(url ? url.pathname : from).toLowerCase();
+  const extension = extname(url ? fileNameOf(from) : from).toLowerCase();
   if (extension !== '.json' && extension !== '.jsonc') {
     io.err(
       `The team file must be .json or .jsonc, not "${extension || '(none)'}": a shared file must be data, not code.\n`,
@@ -190,10 +213,7 @@ async function resolveTeamFile(from: string, deps: SetupDeps, io: CliIo): Promis
     io.err('The team file URL must use https: the systems in it are where passwords get sent.\n');
     return 2;
   }
-  // A token, when the environment has one, is what makes a private repository
-  // readable; the names are the ones the gh CLI and GitHub Actions use.
-  const env = deps.env ?? process.env;
-  const token = env.GITHUB_TOKEN || env.GH_TOKEN;
+  const token = downloadToken(url, deps.env ?? process.env);
   const headers: Record<string, string> = { Accept: 'application/json, text/plain, */*' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -205,9 +225,11 @@ async function resolveTeamFile(from: string, deps: SetupDeps, io: CliIo): Promis
     return 2;
   }
   if (!response.ok) {
-    const hint = [401, 403, 404].includes(response.status)
-      ? ' A private repository answers like this without a token: set GITHUB_TOKEN, or clone the repository and pass the local path instead.'
-      : '';
+    const hint = ![401, 403, 404].includes(response.status)
+      ? ''
+      : isGitHubHost(url.hostname)
+        ? ' A private repository answers like this without a token: set GITHUB_TOKEN, or clone the repository and pass the local path instead.'
+        : ` A file that needs a login answers like this: set ${SOURCES_TOKEN_ENV} to an access token for ${url.hostname}, or fetch the file yourself and pass the local path instead.`;
     io.err(`Could not download ${url.href}: HTTP ${response.status}.${hint}\n`);
     return 2;
   }

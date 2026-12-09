@@ -34,13 +34,27 @@ export function isTeamFileName(name: string): boolean {
 
 /** The name a team file gets from where it came from: the file name, without extension. */
 export function teamFileNameFor(location: string): string {
-  const path = /^[a-z][a-z0-9+.-]*:\/\//iu.test(location) ? new URL(location).pathname : location;
-  const name = basename(path)
+  const name = fileNameOf(location)
     .replace(/\.jsonc?$/iu, '')
     .toLowerCase()
     .replaceAll(/[^a-z0-9_-]+/gu, '-')
     .replaceAll(/^[-_]+|-+$/gu, '');
   return name || 'team';
+}
+
+/**
+ * The file a path or URL names. GitLab's repository files API puts the file's
+ * path, URL-encoded, in front of a closing /raw
+ * (.../repository/files/config%2Fsap-systems.jsonc/raw?ref=main), which is undone first.
+ */
+export function fileNameOf(location: string): string {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//iu.test(location)) return basename(location);
+  const path = new URL(location).pathname.replace(/\/raw$/u, '');
+  try {
+    return basename(decodeURIComponent(path));
+  } catch {
+    return basename(path);
+  }
 }
 
 export function teamFilePath(dir: string, name: string): string {
