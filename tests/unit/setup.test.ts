@@ -236,8 +236,9 @@ describe('setup --from', () => {
       expect(calls[0].headers.Authorization).toBe('Bearer ghp_x');
     });
 
-    it('keeps a GitHub token away from every other host', async () => {
-      for (const from of [URL_OK, 'https://github.com.example.com/team/sap-systems.jsonc']) {
+    it.each([URL_OK, 'https://github.com.example.com/team/sap-systems.jsonc'])(
+      'keeps a GitHub token away from every other host (%s)',
+      async (from) => {
         const { fetch, calls } = fakeFetch(200);
         const { io } = scriptedIo();
 
@@ -248,8 +249,8 @@ describe('setup --from', () => {
 
         expect(code).toBe(0);
         expect(calls[0].headers.Authorization).toBeUndefined();
-      }
-    });
+      },
+    );
 
     it('sends the token named for the download to whatever host the URL points at', async () => {
       const { fetch, calls } = fakeFetch(200);
