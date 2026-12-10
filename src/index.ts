@@ -77,7 +77,7 @@ const USAGE = `Usage: mcp-abap-adt <command>
   version            Show the installed version
 `;
 
-const COMMANDS = [
+export const COMMANDS = [
   'setup',
   'add',
   'remove',

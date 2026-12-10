@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createInlineProvider } from '../../src/auth/providers/inline.js';
 import { ConnectionRegistry } from '../../src/connection/registry.js';
+import { AppConfigFileSchema, SystemConfigSchema } from '../../src/config/schema.js';
+import { COMMANDS } from '../../src/index.js';
 import { createServer } from '../../src/server.js';
 import { testSystem } from '../helpers/fakeConnection.js';
 
@@ -84,5 +86,59 @@ describe('the tool reference', () => {
       .toSorted();
 
     expect(named).toEqual(tools);
+  });
+});
+
+/** The keys in the first column of the table under one heading, up to the first dot. */
+function keysUnder(heading: string): string[] {
+  const section = read('docs/content/3.reference/3.settings.md').split(`## ${heading}\n`)[1]?.split('\n## ')[0] ?? '';
+  const keys = [...section.matchAll(/^\| (.+?) \|/gm)].flatMap((row) =>
+    [...row[1].matchAll(/`([\w.<>]+)`/g)].map((match) => match[1].split('.')[0]),
+  );
+  // audit.enabled and audit.dir are both the key audit.
+  return [...new Set(keys)].toSorted();
+}
+
+describe('the settings reference', () => {
+  it('lists every top-level key of the schema, and only those', () => {
+    expect(keysUnder('Top-level settings')).toEqual(Object.keys(AppConfigFileSchema.shape).toSorted());
+  });
+
+  it('lists every per-system key of the schema, and only those', () => {
+    expect(keysUnder('Per-system settings')).toEqual(Object.keys(SystemConfigSchema.shape).toSorted());
+  });
+});
+
+describe('the command line reference', () => {
+  it('lists every command, and only those', () => {
+    const page = read('docs/content/3.reference/2.cli.md');
+    const table = page.split('| Command | Purpose |')[1]?.split('\n\n')[0] ?? '';
+    const firstColumn = [...table.matchAll(/^\| (.+?) \|/gm)].flatMap((row) =>
+      [...row[1].matchAll(/`([a-z-]+)/g)].map((match) => match[1]),
+    );
+
+    expect(firstColumn.filter((word) => !COMMANDS.includes(word))).toEqual([]);
+    for (const command of COMMANDS) expect(table, command).toContain(`\`${command}`);
+  });
+});
+
+describe('the Node.js version', () => {
+  it('is the floor in package.json wherever the docs name it', () => {
+    const floor = /(\d+\.\d+)/.exec(JSON.parse(read('package.json')).engines.node)?.[1];
+    const files = [
+      'README.md',
+      'CONTRIBUTING.md',
+      'docs/content/1.getting-started/1.quick-start.md',
+      'docs/content/1.getting-started/4.migration.md',
+    ];
+    const named = files.flatMap((file) =>
+      [...read(file).matchAll(/Node(?:\.js)? (\d+\.\d+) or newer|engines` floor of (\d+\.\d+)/g)].map((match) => ({
+        file,
+        version: match[1] ?? match[2],
+      })),
+    );
+
+    expect(named.length).toBeGreaterThanOrEqual(files.length);
+    for (const { file, version } of named) expect(version, file).toBe(floor);
   });
 });

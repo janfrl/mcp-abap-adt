@@ -19,7 +19,7 @@ pnpm run inspect:cli  # same without a browser; examples in the debugging page o
 
 The pages live in `docs/content` as Markdown for the site, which can use its components. The folders and their numeric prefixes give the order, a page carries `title` and `description` in its front matter instead of a first-level heading, and pages link to each other by relative path.
 
-The table of tools on the tools page is generated: `tests/unit/docs.test.ts` writes `docs/app/data/tools.json` from the tools the server offers, and fails when the file no longer matches them. After changing a tool, `pnpm test -u` writes it again.
+The table of tools on the tools page is generated: `tests/unit/docs.test.ts` writes `docs/app/data/tools.json` from the tools the server offers, and fails when the file no longer matches them. After changing a tool, `pnpm test -u` writes it again. The same test file compares the settings and command line references and the Node.js version in the docs with the code, so a change there fails the tests until the page follows.
 
 `docs/` is also a [Docus](https://docus.dev) site built from the same files; `docs/nuxt.config.ts` turns the relative links into the site's routes. It is a project of its own with its own lockfile, so installing the server never installs Nuxt, nothing of it is part of the npm package, and `pnpm run check` reads its pages without building it.
 
