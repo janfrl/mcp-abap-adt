@@ -27,7 +27,7 @@ ui:
   color: neutral
   icon: i-lucide-shield-check
   size: sm
-  to: /operations/security#what-the-tools-change
+  to: /getting-started/security#what-the-tools-change
   trailing-icon: i-lucide-arrow-right
   variant: outline
   ---
@@ -433,7 +433,7 @@ ui:
     ---
     color: neutral
     size: lg
-    to: /operations/security
+    to: /getting-started/security
     variant: outline
     ---
     Read the security model

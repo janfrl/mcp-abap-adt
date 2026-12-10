@@ -76,14 +76,14 @@ Every tool except `ListSystems` takes an optional `system` argument naming a con
 | `GetWhereUsed` | Where-used list for a program, class, interface, table or CDS view |
 | `GetAtcFindings` | ABAP Test Cockpit findings for one object |
 
-Every call runs under the SAP authorizations of the configured user. [The security model](docs/content/4.operations/2.security.md) sets out what the tools change on a system.
+Every call runs under the SAP authorizations of the configured user. [The security model](docs/content/1.getting-started/4.security.md) sets out what the tools change on a system.
 
 ## Documentation
 
-- **Getting started:** [Quick start](docs/content/1.getting-started/1.quick-start.md), [Installation](docs/content/1.getting-started/2.installation.md), [MCP clients](docs/content/1.getting-started/3.clients.md), [Migrating from mario-andreschak/mcp-abap-adt](docs/content/1.getting-started/4.migration.md)
+- **Getting started:** [Quick start](docs/content/1.getting-started/1.quick-start.md), [Installation](docs/content/1.getting-started/2.installation.md), [MCP clients](docs/content/1.getting-started/3.clients.md), [Security model](docs/content/1.getting-started/4.security.md), [Migrating from mario-andreschak/mcp-abap-adt](docs/content/1.getting-started/5.migration.md)
 - **Configuration:** [Configuring systems](docs/content/2.configuration/1.systems.md), [Credentials](docs/content/2.configuration/2.credentials.md), [Rules and roles](docs/content/2.configuration/3.rules.md), [Team files](docs/content/2.configuration/4.team-files.md)
 - **Reference:** [Tools](docs/content/3.reference/1.tools.md), [Command line](docs/content/3.reference/2.cli.md), [Settings](docs/content/3.reference/3.settings.md)
-- **Operations:** [Troubleshooting](docs/content/4.operations/1.troubleshooting.md), [Security model](docs/content/4.operations/2.security.md)
+- **Operations:** [Troubleshooting](docs/content/4.operations/1.troubleshooting.md)
 - **[Contributing](CONTRIBUTING.md):** the build, test and release commands, and how to preview the documentation site.
 
 ## License

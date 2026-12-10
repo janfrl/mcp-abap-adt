@@ -129,7 +129,7 @@ describe('the Node.js version', () => {
       'README.md',
       'CONTRIBUTING.md',
       'docs/content/1.getting-started/1.quick-start.md',
-      'docs/content/1.getting-started/4.migration.md',
+      'docs/content/1.getting-started/5.migration.md',
     ];
     const named = files.flatMap((file) =>
       [...read(file).matchAll(/Node(?:\.js)? (\d+\.\d+) or newer|engines` floor of (\d+\.\d+)/g)].map((match) => ({
