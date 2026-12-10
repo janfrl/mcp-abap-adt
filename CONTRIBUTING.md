@@ -28,7 +28,7 @@ pnpm run docs:build   # the production build, as a host runs it
 
 Both run from the repository root. Inside `docs/` the scripts are `dev`, `build` and `generate`, the last one for a fully static site in `docs/.output/public`.
 
-The landing page is `docs/content/index.md`, the one page that only the site renders. It is built from Nuxt UI's page components, and the pictures on it that are not code blocks are the components in `docs/app/components/content`, which take their text from that file. Every card links to the page that covers its subject, so a claim made there has to hold on that page. The two other components in `docs/app/components` replace parts of the Docus header: the links to the sections in its middle and the search button on its right.
+The landing page is `docs/content/index.md`, the one page that only the site renders. It is built from Nuxt UI's page components, and the pictures on it that are not code blocks are the components in `docs/app/components/content`, which take their text from that file. Every card links to the page that covers its subject, so a claim made there has to hold on that page. Of the other components in `docs/app/components`, three replace parts of the Docus layout: the links to the sections in the middle of the header, the search button on its right and the left side of the footer. `StateBadge` is the badge for an allowed or refused call that the landing page shows.
 
 The site is not published anywhere yet. Once it is, set `NUXT_SITE_URL` for the build: the sitemap and the social images carry that address, and without it they carry the local one.
 
