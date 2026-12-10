@@ -12,7 +12,23 @@ pnpm run lint         # oxlint, including type-aware rules
 pnpm run lint:fix
 pnpm run fmt          # oxfmt; fmt:check verifies without writing
 pnpm run inspect      # build, then the MCP Inspector web UI
-pnpm run inspect:cli  # same without a browser; examples in the debugging page of the docs
+pnpm run inspect:cli  # same without a browser
+```
+
+## Driving the server with the MCP Inspector
+
+`pnpm run inspect` builds and opens the web UI of the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) against the built server; its log pane shows the trace lines of `MCP_ABAP_ADT_DEBUG`. `pnpm run inspect:cli` does the same without a browser:
+
+```bash
+pnpm run inspect:cli -- --method tools/list
+pnpm run inspect:cli -- --method tools/call --tool-name ListSystems
+pnpm run inspect:cli -- --method tools/call --tool-name GetProgram --tool-arg program_name=RSABAPPROGRAM
+```
+
+Both read the config file from the working directory, so run them from the repository root. The Inspector starts the server the way an MCP client does, with the same reduced set of environment variables, so what fails in a client fails here too. Variables are passed the way a client passes them:
+
+```bash
+pnpm run inspect:cli -- -e SAP_DEFAULT_SYSTEM=dev --method tools/call --tool-name GetProgram --tool-arg program_name=RSABAPPROGRAM
 ```
 
 ## Documentation
