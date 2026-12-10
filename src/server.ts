@@ -124,25 +124,25 @@ const LEAVES_TRACE_ANNOTATIONS = {
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
   defineTool(
     'GetProgram',
-    'Retrieve ABAP program source code',
+    'Retrieve the source code of an ABAP program.',
     { program_name: z.string().describe('Name of the ABAP program') },
     handleGetProgram,
   ),
   defineTool(
     'GetClass',
-    'Retrieve ABAP class source code',
+    'Retrieve the source code of an ABAP class.',
     { class_name: z.string().describe('Name of the ABAP class') },
     handleGetClass,
   ),
   defineTool(
     'GetFunctionGroup',
-    'Retrieve ABAP Function Group source code',
-    { function_group: z.string().describe('Name of the function module') },
+    'Retrieve the source code of an ABAP function group.',
+    { function_group: z.string().describe('Name of the function group') },
     handleGetFunctionGroup,
   ),
   defineTool(
     'GetFunction',
-    'Retrieve ABAP Function Module source code',
+    'Retrieve the source code of an ABAP function module.',
     {
       function_name: z.string().describe('Name of the function module'),
       function_group: z.string().describe('Name of the function group'),
@@ -151,19 +151,20 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetStructure',
-    'Retrieve ABAP Structure',
-    { structure_name: z.string().describe('Name of the ABAP Structure') },
+    'Retrieve the definition of an ABAP Dictionary structure.',
+    { structure_name: z.string().describe('Name of the ABAP structure') },
     handleGetStructure,
   ),
   defineTool(
     'GetTable',
-    'Retrieve ABAP table structure',
+    'Retrieve the definition of an ABAP Dictionary table: its fields and keys.',
     { table_name: z.string().describe('Name of the ABAP table') },
     handleGetTable,
   ),
   defineTool(
     'GetTableContents',
-    'Retrieve all columns of an ABAP table. Prefer ExecuteQuery when only some columns or rows are needed.',
+    'Retrieve the rows of an ABAP table as CSV, with every column the rules for the system allow. ' +
+      'Prefer ExecuteQuery when only some columns or rows are needed.',
     {
       table_name: z.string().describe('Name of the ABAP table'),
       max_rows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100).describe('Maximum number of rows to retrieve'),
@@ -173,8 +174,8 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'ExecuteQuery',
-    'Run a read-only ABAP SQL SELECT against a SAP system and return the rows as CSV. ' +
-      'Use this rather than GetTableContents whenever only some columns or rows are needed: ' +
+    'Run one ABAP SQL SELECT and return the rows as CSV. ' +
+      'Nothing but a SELECT runs. Use this rather than GetTableContents whenever only some columns or rows are needed: ' +
       'projecting and filtering keeps the answer small. Aggregates such as COUNT(*) work too. ' +
       'Dialect notes: ABAP SQL, exactly one SELECT statement, no trailing semicolon, ' +
       'ASCENDING/DESCENDING instead of ASC/DESC, and no LIMIT clause - use maxRows instead.',
@@ -192,32 +193,32 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetSystemInfo',
-    'Retrieve the SAP system release and installed software component versions (from CVERS), ' +
-      'to check ABAP/SAP version compatibility before generating code.',
+    'Retrieve the release of the SAP system and its installed software component versions (CVERS). ' +
+      'Use it to check ABAP/SAP version compatibility before generating code.',
     {},
     handleGetSystemInfo,
   ),
   defineTool(
     'GetPackage',
-    'Retrieve ABAP package details',
+    'Retrieve the objects in an ABAP package.',
     { package_name: z.string().describe('Name of the ABAP package') },
     handleGetPackage,
   ),
   defineTool(
     'GetTypeInfo',
-    'Retrieve ABAP type information',
-    { type_name: z.string().describe('Name of the ABAP type') },
+    'Retrieve an ABAP domain or, where no domain has the name, a data element.',
+    { type_name: z.string().describe('Name of the domain or data element') },
     handleGetTypeInfo,
   ),
   defineTool(
     'GetInclude',
-    'Retrieve ABAP Include Source Code',
-    { include_name: z.string().describe('Name of the ABAP Include') },
+    'Retrieve the source code of an ABAP include.',
+    { include_name: z.string().describe('Name of the ABAP include') },
     handleGetInclude,
   ),
   defineTool(
     'SearchObject',
-    'Search for ABAP objects using quick search',
+    'Find ABAP objects by name, with the quick search of ADT.',
     {
       query: z.string().describe('Search query string (use * wildcard for partial match)'),
       maxResults: z
@@ -232,13 +233,13 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetTransaction',
-    'Retrieve ABAP transaction details',
+    'Retrieve the properties of an ABAP transaction.',
     { transaction_name: z.string().describe('Name of the ABAP transaction') },
     handleGetTransaction,
   ),
   defineTool(
     'GetCDSView',
-    'Retrieve CDS view (DDL source) source code',
+    'Retrieve the DDL source of a CDS view.',
     {
       cds_view_name: z.string().describe('Name of the CDS view (DDL source name, e.g. I_CURRENCY)'),
     },
@@ -246,30 +247,30 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetInterface',
-    'Retrieve ABAP interface source code',
+    'Retrieve the source code of an ABAP interface.',
     { interface_name: z.string().describe('Name of the ABAP interface') },
     handleGetInterface,
   ),
   defineTool(
     'GetBehaviorDefinition',
-    'Retrieve RAP Behavior Definition (BDEF) source code (requires ~NW 7.54 / S/4HANA)',
+    'Retrieve the source code of a RAP behavior definition (BDEF). Needs about NW 7.54 or S/4HANA.',
     {
-      behavior_definition_name: z.string().describe('Name of the RAP Behavior Definition (e.g. I_MY_ENTITY)'),
+      behavior_definition_name: z.string().describe('Name of the RAP behavior definition (e.g. I_MY_ENTITY)'),
     },
     handleGetBehaviorDefinition,
   ),
   defineTool(
     'GetServiceDefinition',
-    'Retrieve RAP Service Definition (SRVD) source code (requires ~NW 7.54 / S/4HANA)',
+    'Retrieve the source code of a RAP service definition (SRVD). Needs about NW 7.54 or S/4HANA.',
     {
-      service_definition_name: z.string().describe('Name of the RAP Service Definition (e.g. Z_MY_SERVICE)'),
+      service_definition_name: z.string().describe('Name of the RAP service definition (e.g. Z_MY_SERVICE)'),
     },
     handleGetServiceDefinition,
   ),
   defineTool(
     'CheckSyntax',
-    'Run a non-activating ABAP syntax check on source text you supply. What is checked is `source`, ' +
-      'never what the system currently stores, and nothing is saved or activated. The named object only ' +
+    'Return the syntax messages for ABAP source text you supply, without saving or activating it. ' +
+      'What is checked is `source`, never what the system currently stores, and nothing is saved or activated. The named object only ' +
       'lends context, and it does not have to exist: SAP checks the supplied text either way. So this ' +
       'validates brand-new code just as well as an edit to an existing object - there is no need to find ' +
       'a real target object first.',
@@ -288,8 +289,8 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetWhereUsed',
-    "Retrieve an ABAP object's where-used list (usage references) - the same list Eclipse ADT's " +
-      'Ctrl+Shift+H shows. Use before changing or removing an object to see what depends on it.',
+    "Retrieve the where-used list of an ABAP object. It is the list Eclipse ADT's " +
+      'Ctrl+Shift+H shows. Use it before changing or removing an object to see what depends on it.',
     {
       object_type: z.enum(['program', 'class', 'interface', 'table', 'cds_view']).describe('Kind of the object'),
       object_name: z.string().describe('Name of the ABAP object to find usages of'),
@@ -306,8 +307,8 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetAtcFindings',
-    'Retrieve ABAP Test Cockpit (ATC) findings for one repository object - the quality rules a system ' +
-      'actually enforces, which a syntax check does not reveal. It checks the object as stored in the ' +
+    'Retrieve the ABAP Test Cockpit (ATC) findings for one repository object. They show the quality ' +
+      'rules a system actually enforces, which a syntax check does not reveal. It checks the object as stored in the ' +
       'system, never source text you supply (CheckSyntax does that), so a proposed change is covered only ' +
       'once it has been applied; findings carry a priority where 1 is the most ' +
       'severe. Note what this does on the server, since ADT offers no read-only way to run a check: the ' +
@@ -475,9 +476,9 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
     'ListSystems',
     {
       description:
-        'List the configured SAP systems, which one is the default, the restrictions on each (role, blocked, ' +
-        'disabled tools, allowed and denied tables with their exceptions, hidden and allowed fields, row limit and ATC variants), and any ' +
-        'configuration problems. Returns no credentials.',
+        'List the configured SAP systems, the default and any configuration problems. ' +
+        'Each system comes with its restrictions: role, blocked, disabled tools, allowed and denied tables with ' +
+        'their exceptions, hidden and allowed fields, row limit and ATC variants. Returns no credentials.',
       inputSchema: {},
       annotations: READ_ONLY_ANNOTATIONS,
     },

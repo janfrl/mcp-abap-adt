@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "GetProgram",
-      "description": "Retrieve ABAP program source code",
+      "description": "Retrieve the source code of an ABAP program.",
       "arguments": [
         {
           "name": "program_name",
@@ -16,7 +16,7 @@
     },
     {
       "name": "GetClass",
-      "description": "Retrieve ABAP class source code",
+      "description": "Retrieve the source code of an ABAP class.",
       "arguments": [
         {
           "name": "class_name",
@@ -29,20 +29,20 @@
     },
     {
       "name": "GetFunctionGroup",
-      "description": "Retrieve ABAP Function Group source code",
+      "description": "Retrieve the source code of an ABAP function group.",
       "arguments": [
         {
           "name": "function_group",
           "type": "string",
           "required": true,
-          "description": "Name of the function module"
+          "description": "Name of the function group"
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetFunction",
-      "description": "Retrieve ABAP Function Module source code",
+      "description": "Retrieve the source code of an ABAP function module.",
       "arguments": [
         {
           "name": "function_name",
@@ -61,20 +61,20 @@
     },
     {
       "name": "GetStructure",
-      "description": "Retrieve ABAP Structure",
+      "description": "Retrieve the definition of an ABAP Dictionary structure.",
       "arguments": [
         {
           "name": "structure_name",
           "type": "string",
           "required": true,
-          "description": "Name of the ABAP Structure"
+          "description": "Name of the ABAP structure"
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetTable",
-      "description": "Retrieve ABAP table structure",
+      "description": "Retrieve the definition of an ABAP Dictionary table: its fields and keys.",
       "arguments": [
         {
           "name": "table_name",
@@ -87,7 +87,7 @@
     },
     {
       "name": "GetTableContents",
-      "description": "Retrieve all columns of an ABAP table. Prefer ExecuteQuery when only some columns or rows are needed.",
+      "description": "Retrieve the rows of an ABAP table as CSV, with every column the rules for the system allow. Prefer ExecuteQuery when only some columns or rows are needed.",
       "arguments": [
         {
           "name": "table_name",
@@ -117,7 +117,7 @@
     },
     {
       "name": "ExecuteQuery",
-      "description": "Run a read-only ABAP SQL SELECT against a SAP system and return the rows as CSV. Use this rather than GetTableContents whenever only some columns or rows are needed: projecting and filtering keeps the answer small. Aggregates such as COUNT(*) work too. Dialect notes: ABAP SQL, exactly one SELECT statement, no trailing semicolon, ASCENDING/DESCENDING instead of ASC/DESC, and no LIMIT clause - use maxRows instead.",
+      "description": "Run one ABAP SQL SELECT and return the rows as CSV. Nothing but a SELECT runs. Use this rather than GetTableContents whenever only some columns or rows are needed: projecting and filtering keeps the answer small. Aggregates such as COUNT(*) work too. Dialect notes: ABAP SQL, exactly one SELECT statement, no trailing semicolon, ASCENDING/DESCENDING instead of ASC/DESC, and no LIMIT clause - use maxRows instead.",
       "arguments": [
         {
           "name": "query",
@@ -147,13 +147,13 @@
     },
     {
       "name": "GetSystemInfo",
-      "description": "Retrieve the SAP system release and installed software component versions (from CVERS), to check ABAP/SAP version compatibility before generating code.",
+      "description": "Retrieve the release of the SAP system and its installed software component versions (CVERS). Use it to check ABAP/SAP version compatibility before generating code.",
       "arguments": [],
       "leavesTrace": false
     },
     {
       "name": "GetPackage",
-      "description": "Retrieve ABAP package details",
+      "description": "Retrieve the objects in an ABAP package.",
       "arguments": [
         {
           "name": "package_name",
@@ -166,33 +166,33 @@
     },
     {
       "name": "GetTypeInfo",
-      "description": "Retrieve ABAP type information",
+      "description": "Retrieve an ABAP domain or, where no domain has the name, a data element.",
       "arguments": [
         {
           "name": "type_name",
           "type": "string",
           "required": true,
-          "description": "Name of the ABAP type"
+          "description": "Name of the domain or data element"
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetInclude",
-      "description": "Retrieve ABAP Include Source Code",
+      "description": "Retrieve the source code of an ABAP include.",
       "arguments": [
         {
           "name": "include_name",
           "type": "string",
           "required": true,
-          "description": "Name of the ABAP Include"
+          "description": "Name of the ABAP include"
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "SearchObject",
-      "description": "Search for ABAP objects using quick search",
+      "description": "Find ABAP objects by name, with the quick search of ADT.",
       "arguments": [
         {
           "name": "query",
@@ -214,7 +214,7 @@
     },
     {
       "name": "GetTransaction",
-      "description": "Retrieve ABAP transaction details",
+      "description": "Retrieve the properties of an ABAP transaction.",
       "arguments": [
         {
           "name": "transaction_name",
@@ -227,7 +227,7 @@
     },
     {
       "name": "GetCDSView",
-      "description": "Retrieve CDS view (DDL source) source code",
+      "description": "Retrieve the DDL source of a CDS view.",
       "arguments": [
         {
           "name": "cds_view_name",
@@ -240,7 +240,7 @@
     },
     {
       "name": "GetInterface",
-      "description": "Retrieve ABAP interface source code",
+      "description": "Retrieve the source code of an ABAP interface.",
       "arguments": [
         {
           "name": "interface_name",
@@ -253,33 +253,33 @@
     },
     {
       "name": "GetBehaviorDefinition",
-      "description": "Retrieve RAP Behavior Definition (BDEF) source code (requires ~NW 7.54 / S/4HANA)",
+      "description": "Retrieve the source code of a RAP behavior definition (BDEF). Needs about NW 7.54 or S/4HANA.",
       "arguments": [
         {
           "name": "behavior_definition_name",
           "type": "string",
           "required": true,
-          "description": "Name of the RAP Behavior Definition (e.g. I_MY_ENTITY)"
+          "description": "Name of the RAP behavior definition (e.g. I_MY_ENTITY)"
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetServiceDefinition",
-      "description": "Retrieve RAP Service Definition (SRVD) source code (requires ~NW 7.54 / S/4HANA)",
+      "description": "Retrieve the source code of a RAP service definition (SRVD). Needs about NW 7.54 or S/4HANA.",
       "arguments": [
         {
           "name": "service_definition_name",
           "type": "string",
           "required": true,
-          "description": "Name of the RAP Service Definition (e.g. Z_MY_SERVICE)"
+          "description": "Name of the RAP service definition (e.g. Z_MY_SERVICE)"
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "CheckSyntax",
-      "description": "Run a non-activating ABAP syntax check on source text you supply. What is checked is `source`, never what the system currently stores, and nothing is saved or activated. The named object only lends context, and it does not have to exist: SAP checks the supplied text either way. So this validates brand-new code just as well as an edit to an existing object - there is no need to find a real target object first.",
+      "description": "Return the syntax messages for ABAP source text you supply, without saving or activating it. What is checked is `source`, never what the system currently stores, and nothing is saved or activated. The named object only lends context, and it does not have to exist: SAP checks the supplied text either way. So this validates brand-new code just as well as an edit to an existing object - there is no need to find a real target object first.",
       "arguments": [
         {
           "name": "object_type",
@@ -309,7 +309,7 @@
     },
     {
       "name": "GetWhereUsed",
-      "description": "Retrieve an ABAP object's where-used list (usage references) - the same list Eclipse ADT's Ctrl+Shift+H shows. Use before changing or removing an object to see what depends on it.",
+      "description": "Retrieve the where-used list of an ABAP object. It is the list Eclipse ADT's Ctrl+Shift+H shows. Use it before changing or removing an object to see what depends on it.",
       "arguments": [
         {
           "name": "object_type",
@@ -352,7 +352,7 @@
     },
     {
       "name": "GetAtcFindings",
-      "description": "Retrieve ABAP Test Cockpit (ATC) findings for one repository object - the quality rules a system actually enforces, which a syntax check does not reveal. It checks the object as stored in the system, never source text you supply (CheckSyntax does that), so a proposed change is covered only once it has been applied; findings carry a priority where 1 is the most severe. Note what this does on the server, since ADT offers no read-only way to run a check: the call creates an ATC worklist, a result container owned by the calling user that stays valid for ten days and is then removed by ATC housekeeping. No repository object, Customizing entry or business data is changed, and nothing is locked, activated or transported.",
+      "description": "Retrieve the ABAP Test Cockpit (ATC) findings for one repository object. They show the quality rules a system actually enforces, which a syntax check does not reveal. It checks the object as stored in the system, never source text you supply (CheckSyntax does that), so a proposed change is covered only once it has been applied; findings carry a priority where 1 is the most severe. Note what this does on the server, since ADT offers no read-only way to run a check: the call creates an ATC worklist, a result container owned by the calling user that stays valid for ten days and is then removed by ATC housekeeping. No repository object, Customizing entry or business data is changed, and nothing is locked, activated or transported.",
       "arguments": [
         {
           "name": "object_type",
@@ -402,7 +402,7 @@
     },
     {
       "name": "ListSystems",
-      "description": "List the configured SAP systems, which one is the default, the restrictions on each (role, blocked, disabled tools, allowed and denied tables with their exceptions, hidden and allowed fields, row limit and ATC variants), and any configuration problems. Returns no credentials.",
+      "description": "List the configured SAP systems, the default and any configuration problems. Each system comes with its restrictions: role, blocked, disabled tools, allowed and denied tables with their exceptions, hidden and allowed fields, row limit and ATC variants. Returns no credentials.",
       "arguments": [],
       "leavesTrace": false
     }
