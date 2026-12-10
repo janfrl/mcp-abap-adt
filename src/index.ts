@@ -65,7 +65,7 @@ function readCliOverrides(values: Record<string, unknown>): {
 
 const USAGE = `Usage: mcp-abap-adt <command>
 
-  setup              Add a team file of systems and store the password
+  setup              Set up a team file (--from) or paste systems, and store the password
   add                Add one system
   remove             Remove a system
   default            Show or set the default system

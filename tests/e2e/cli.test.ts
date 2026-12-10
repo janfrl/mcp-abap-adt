@@ -81,6 +81,8 @@ describe.skipIf(!built)('CLI dispatch through the built entry point', { timeout:
     expect(code).toBe(2);
     expect(output).toContain('Unknown command "test"');
     expect(output).toContain('doctor ');
+    // setup does two things, and the list names both.
+    expect(output).toMatch(/setup .*--from.* paste systems/);
   });
 
   it('suggests the command a typo was probably meant to be', async () => {
