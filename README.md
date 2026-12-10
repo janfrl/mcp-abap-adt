@@ -56,7 +56,7 @@ Claude Code and Cline are covered under [MCP clients](docs/content/1.getting-sta
 
 ## Tools
 
-Every tool takes an optional `system` argument naming a configured system. Arguments, limits and the details of the checking tools are in the [tool reference](docs/content/3.reference/1.tools.md).
+Every tool except `ListSystems` takes an optional `system` argument naming a configured system. Arguments, limits and the details of the checking tools are in the [tool reference](docs/content/3.reference/1.tools.md).
 
 | Tool | Returns |
 | --- | --- |
