@@ -6,6 +6,8 @@ import { parseDataPreview } from '../lib/dataPreview.js';
 export interface DictionaryEntry {
   tableClass: string;
   deliveryClass: string;
+  /** The replacement object: the view ABAP SQL reads in place of the table, as for MSEG on S/4HANA. */
+  replacement?: string;
 }
 
 export interface FieldInfo {
@@ -25,6 +27,8 @@ export interface Catalog {
   viewBases(view: string): Promise<string[]>;
   /** DDLDEPENDENCY: the data definition that defines a CDS entity or its SQL view. */
   ddlName(name: string): Promise<string | undefined>;
+  /** DDLDEPENDENCY: the names a data definition defines, which are a CDS entity and its SQL view. */
+  ddlObjects(ddlName: string): Promise<string[]>;
   /** The source of a data definition, or undefined when there is none. */
   ddlSource(ddlName: string): Promise<string | undefined>;
   /** DDDDLSRC: the data definitions that extend one. */
@@ -41,6 +45,8 @@ export interface Catalog {
 const CACHE_MS = 10 * 60_000;
 /** Names per IN list, which keeps each statement well inside what the data preview accepts. */
 const BATCH = 40;
+/** Rows per lookup; an answer that does not fit is an error, never a shorter answer. */
+const MAX_ROWS = 50_000;
 
 type BatchFn<V> = (keys: string[]) => Promise<Map<string, V>>;
 
@@ -83,8 +89,9 @@ function batched<V>(fetch: BatchFn<V>, missing: V) {
   };
 }
 
+/** One name per line: the data preview cuts a line off after 255 characters, and a name cut in two is no statement. */
 function inList(keys: string[]): string {
-  return keys.map((key) => `'${key.replaceAll("'", "''")}'`).join(', ');
+  return keys.map((key) => `'${key.replaceAll("'", "''")}'`).join(',\n');
 }
 
 /** Groups rows by their first column. */
@@ -98,24 +105,29 @@ function grouped<T>(rows: string[][], value: (row: string[]) => T): Map<string, 
 export class AdtCatalog implements Catalog {
   constructor(private readonly connection: SapConnection) {}
 
-  /** Runs a lookup; anything but rows is an error, since a rule must never pass on an answer it could not read. */
+  /** Runs a lookup; anything but all its rows is an error, since a rule must never pass on an answer it could not read. */
   private async select(sql: string): Promise<string[][]> {
     const response = await this.connection.request('/sap/bc/adt/datapreview/freestyle', {
       method: 'POST',
       body: sql,
-      query: { rowNumber: 50_000 },
+      query: { rowNumber: MAX_ROWS },
       headers: { 'Content-Type': 'text/plain', Accept: 'application/xml, text/plain, */*' },
     });
     const parsed = parseDataPreview(response.data);
     if (!parsed) throw new Error(`the ABAP Dictionary answered in an unexpected form to: ${sql}`);
+    if (parsed.rows.length >= MAX_ROWS || (parsed.totalRows ?? 0) > parsed.rows.length) {
+      throw new Error(`the ABAP Dictionary has more rows than one lookup returns (${MAX_ROWS}) for: ${sql}`);
+    }
     return parsed.rows.map((row) => row.map((cell) => cell.trim()));
   }
 
   readonly entry = batched<DictionaryEntry | undefined>(async (names) => {
     const rows = await this.select(
-      `SELECT tabname, tabclass, contflag FROM dd02l WHERE tabname IN (${inList(names)}) AND as4local = 'A'`,
+      `SELECT tabname, tabclass, contflag, viewref FROM dd02l WHERE tabname IN (${inList(names)}) AND as4local = 'A'`,
     );
-    return new Map(rows.map(([name, tableClass, deliveryClass]) => [name, { tableClass, deliveryClass }]));
+    return new Map(
+      rows.map(([name, tableClass, deliveryClass, replacement]) => [name, { tableClass, deliveryClass, replacement }]),
+    );
   }, undefined);
 
   readonly viewBases = batched<string[]>(
@@ -135,6 +147,17 @@ export class AdtCatalog implements Catalog {
     );
     return new Map(rows.map(([name, ddl]) => [name, ddl]));
   }, undefined);
+
+  readonly ddlObjects = batched<string[]>(
+    async (ddls) =>
+      grouped(
+        await this.select(
+          `SELECT ddlname, objectname FROM ddldependency WHERE ddlname IN (${inList(ddls)}) AND state = 'A'`,
+        ),
+        (row) => row[1],
+      ),
+    [],
+  );
 
   readonly extensions = batched<string[]>(
     async (ddls) =>

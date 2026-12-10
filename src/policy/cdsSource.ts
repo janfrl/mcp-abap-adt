@@ -2,11 +2,14 @@
 export interface CdsDefinition {
   /** The data sources after FROM, JOIN, PROJECTION ON and SOURCE, in upper case. */
   sources: string[];
+  /** What a data source goes by in the definition: its alias, or its own name where it has none. */
+  aliases: string[];
   /** Association and composition names with their targets. */
   associations: Map<string, string>;
   /**
-   * Path expressions as chains of association names, such as [_CUSTOMER, _ADDRESS]. Following a path is
-   * what makes a target's data part of the result.
+   * Path expressions as chains of names, such as [_CUSTOMER, _ADDRESS] or [SO, _CUSTOMER]. Following an
+   * association is what makes its target's data part of the result. The first name can also be a data
+   * source or its alias; which names are associations is told from the definitions, not from the name.
    */
   paths: string[][];
   /** True for EXTEND VIEW, which adds to another definition rather than standing alone. */
@@ -78,6 +81,8 @@ function skipAnnotation(source: string, start: number): number {
 }
 
 const NAME = /^[A-Z_/][A-Z0-9_/]*$/u;
+/** What a path can start with: a name, or $projection and its like. */
+const PATH_START = /^\$?[A-Z_/][A-Z0-9_/]*$/u;
 
 /** Words between ASSOCIATION or COMPOSITION and the target that are part of the cardinality. */
 const CARDINALITY = new Set(['[', ']', '..', '.', '*', ',', 'TO', 'OF', 'EXACT', 'ONE', 'MANY', 'CHILD', 'PARENT']);
@@ -90,6 +95,7 @@ const CARDINALITY = new Set(['[', ']', '..', '.', '*', ',', 'TO', 'OF', 'EXACT',
  * Associations count only when a path expression follows them, because only
  * then do their targets contribute data; exposing one in the select list
  * hands a consumer the path, and a consumer's path is checked where it is used.
+ * An association need not start with an underscore, so every dotted name is kept as a path.
  */
 export function parseCdsSource(source: string): ParsedCds {
   const text = stripNoise(source).toUpperCase();
@@ -108,29 +114,41 @@ export function parseCdsSource(source: string): ParsedCds {
   }
 
   const sources = new Set<string>();
+  const aliases = new Set<string>();
   const associations = new Map<string, string>();
-  const paths: string[][] = [];
+  const paths = new Map<string, string[]>();
   for (let i = definition; i < tokens.length; i++) {
     const token = tokens[i];
-    const take = (index: number): ParsedCds | undefined => {
+    /** Takes the data source at `index` and returns where its name is. */
+    const take = (index: number): number | { error: string } => {
       let j = index;
       while (tokens[j] === '(') j += 1;
       const name = tokens[j];
       if (!name || !NAME.test(name)) {
         return { error: `it has "${name ?? '(nothing)'}" after ${token}, which is not a data source` };
       }
-      if (name !== 'SELECT') sources.add(name);
-      return undefined;
+      if (name === 'SELECT') return j;
+      sources.add(name);
+      // A path as data source reads the target of each of its associations, the last one too.
+      const chain = readPath(tokens, j, true);
+      if (chain.length > 1) paths.set(chain.join('.'), chain);
+      // The alias follows the parameters and the path, if there are any.
+      let k = j + 1;
+      while (tokens[k] === '(' || tokens[k] === '[' || tokens[k] === '.') {
+        k = tokens[k] === '.' ? k + 2 : closing(tokens, k) + 1;
+      }
+      const alias = tokens[k] === 'AS' ? tokens[k + 1] : undefined;
+      aliases.add(alias && NAME.test(alias) ? alias : (chain.at(-1) ?? name));
+      return j;
     };
 
     // SOURCE is a clause only as the first word of a hierarchy; elsewhere it can be an element name.
     const hierarchySource = token === 'SOURCE' && tokens[i - 1] === '(' && tokens[i - 2] === 'HIERARCHY';
-    if (token === 'FROM' || token === 'JOIN' || hierarchySource) {
-      const failed = take(i + 1);
-      if (failed) return failed;
-    } else if (token === 'PROJECTION' && tokens[i + 1] === 'ON') {
-      const failed = take(i + 2);
-      if (failed) return failed;
+    const projection = token === 'PROJECTION' && tokens[i + 1] === 'ON';
+    if (token === 'FROM' || token === 'JOIN' || hierarchySource || projection) {
+      const taken = take(projection ? i + 2 : i + 1);
+      if (typeof taken !== 'number') return taken;
+      i = taken;
     } else if (token === 'ASSOCIATION' || token === 'COMPOSITION') {
       // "redirected to composition child X" in a projection only exposes an association of the base.
       if (tokens[i - 1] === 'TO' && tokens[i - 2] === 'REDIRECTED') continue;
@@ -146,41 +164,45 @@ export function parseCdsSource(source: string): ParsedCds {
       let k = j + 1;
       while (k < tokens.length && !['{', 'ASSOCIATION', 'COMPOSITION'].includes(tokens[k])) k += 1;
       i = k - 1;
-    } else if (token.startsWith('_') && tokens[i - 1] !== '.') {
+    } else if (tokens[i - 1] !== '.' && PATH_START.test(token)) {
       const chain = readPath(tokens, i);
-      if (chain.length > 0) paths.push(chain);
+      if (chain.length > 0) paths.set(chain.join('.'), chain);
     }
   }
   if (sources.size === 0 && !extension) return { error: 'it names no data source' };
-  return { sources: [...sources], associations, paths, extension };
+  return { sources: [...sources], aliases: [...aliases], associations, paths: [...paths.values()], extension };
+}
+
+/** The index of the bracket that closes the one at `open`. */
+function closing(tokens: string[], open: number): number {
+  const [up, down] = tokens[open] === '(' ? ['(', ')'] : ['[', ']'];
+  let depth = 0;
+  for (let i = open; i < tokens.length; i += 1) {
+    if (tokens[i] === up) depth += 1;
+    if (tokens[i] === down && --depth === 0) return i;
+  }
+  return tokens.length;
 }
 
 /**
- * The associations a path starting at `start` follows: each name followed by
- * a dot or a filter. The last name of _A._B only exposes _B and reads nothing.
+ * The names a path starting at `start` follows: each name followed by a dot
+ * or a filter, parameters aside. The last name of _A._B only exposes _B and
+ * reads nothing, unless the path is a data source, which is read as a `whole`.
  */
-function readPath(tokens: string[], start: number): string[] {
+function readPath(tokens: string[], start: number, whole = false): string[] {
   const chain: string[] = [];
   let i = start;
-  while (tokens[i]?.startsWith('_')) {
+  while (tokens[i] !== undefined && PATH_START.test(tokens[i])) {
     let next = i + 1;
-    if (tokens[next] === '[') {
-      let depth = 0;
-      for (; next < tokens.length; next += 1) {
-        if (tokens[next] === '[') depth += 1;
-        if (tokens[next] === ']') depth -= 1;
-        if (depth === 0) break;
-      }
-      next += 1;
-      // A filter alone already reads the target.
-      chain.push(tokens[i]);
-      if (tokens[next] !== '.') break;
-    } else if (tokens[next] === '.') {
-      chain.push(tokens[i]);
-    } else {
-      break;
-    }
+    if (tokens[next] === '(') next = closing(tokens, next) + 1;
+    const filtered = tokens[next] === '[';
+    if (filtered) next = closing(tokens, next) + 1;
+    const followed = tokens[next] === '.';
+    // A filter alone already reads the target.
+    if (followed || filtered || whole) chain.push(tokens[i]);
+    if (!followed) break;
     i = next + 1;
   }
-  return chain;
+  // $projection, $session and their like are never associations.
+  return chain[0]?.startsWith('$') ? chain.slice(1) : chain;
 }

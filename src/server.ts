@@ -14,7 +14,7 @@ import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
 import { handleCheckSyntax } from './handlers/handleCheckSyntax.js';
 import { handleExecuteQuery } from './handlers/handleExecuteQuery.js';
-import { handleGetAtcFindings } from './handlers/handleGetAtcFindings.js';
+import { defaultVariantRefusal, handleGetAtcFindings } from './handlers/handleGetAtcFindings.js';
 import { handleGetBehaviorDefinition } from './handlers/handleGetBehaviorDefinition.js';
 import { handleGetCDSView } from './handlers/handleGetCDSView.js';
 import { handleGetClass } from './handlers/handleGetClass.js';
@@ -443,10 +443,12 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
           const context: CallContext = {};
           const refusal =
             toolRefusal(rules, tool.name, connection.name) ??
-            // A named variant is decided here so the log says so; the system default is only known to the handler.
-            (typeof rest.check_variant === 'string' && rest.check_variant.trim()
-              ? atcVariantRefusal(rules, rest.check_variant.trim(), connection.name)
-              : undefined) ??
+            // Decided here so the log says so; without a named variant the system default is the one that runs.
+            (tool.name !== 'GetAtcFindings'
+              ? undefined
+              : typeof rest.check_variant === 'string' && rest.check_variant.trim()
+                ? atcVariantRefusal(rules, rest.check_variant.trim(), connection.name)
+                : await defaultVariantRefusal(connection, rules)) ??
             (await readRefusal(connection, rules, tool.name, rest, tables, context));
           const limited = refusal ? undefined : limitRows(rules, tool.name, rest);
           await audit.record({

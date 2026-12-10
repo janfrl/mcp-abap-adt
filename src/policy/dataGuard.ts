@@ -18,8 +18,9 @@ interface NodeBase {
 }
 
 type DataNode = NodeBase &
+  // A table with a replacement object is read through that view, whatever the table itself holds.
   (
-    | { kind: 'table'; deliveryClass: string }
+    | { kind: 'table'; deliveryClass: string; replacement?: string }
     | { kind: 'view'; bases: string[] }
     | { kind: 'cds'; definition: CdsDefinition }
     // Why what it reads cannot be told, worded to follow "it".
@@ -55,6 +56,7 @@ class Refusal extends Error {}
 /** The dictionary of one system for one check: every object is looked up once, and not more than MAX_OBJECTS. */
 class Dictionary {
   readonly #nodes = new Map<string, Promise<DataNode>>();
+  readonly #targets = new Map<string, Promise<string[]>>();
 
   constructor(readonly catalog: Catalog) {}
 
@@ -72,41 +74,81 @@ class Dictionary {
     return found;
   }
 
-  /** What a view or CDS entity reads: its data sources plus the targets of every association a path of it follows. */
+  /**
+   * What reading an object reads: the replacement view of a table, the bases of a view, and the data
+   * sources of a CDS entity plus the targets of every association a path of it follows.
+   */
   async reads(current: DataNode): Promise<string[]> {
+    if (current.kind === 'table') return current.replacement ? [current.replacement] : [];
     if (current.kind === 'view') return current.bases;
     if (current.kind !== 'cds') return [];
     const reads = new Set(current.definition.sources);
+    const { aliases, associations } = current.definition;
     for (const chain of current.definition.paths) {
-      let owner: string = current.name;
-      for (const alias of chain) {
-        // oxlint-disable-next-line no-await-in-loop -- each step needs the previous target
-        const target = await this.#association(owner, alias, 0);
-        if (!target) {
+      let owners = [current.name];
+      // A path can start with a data source or its alias, and then goes on from the entity itself.
+      const source = aliases.includes(chain[0]) && !associations.has(chain[0]);
+      const behindSource = source || !chain[0].startsWith('_');
+      for (const [index, alias] of chain.entries()) {
+        if (index === 0 && source) continue;
+        const qualifier = index === 0 && behindSource;
+        const found = owners.map((owner) => this.#association(owner, alias));
+        // Behind a data source the name is the source's, even where the entity has one of its own.
+        if (index === 1 && behindSource) found.push(this.#inherited(current.definition, alias));
+        // oxlint-disable-next-line no-await-in-loop -- each step needs the previous targets
+        const targets = [...new Set((await Promise.all(found)).flat())];
+        if (targets.length === 0 && !qualifier) {
+          // A name without the underscore that no definition has as an association is a field.
+          if (!alias.startsWith('_')) break;
           throw new Refusal(
             `${current.name} follows the path ${chain.join('.')}, and where ${alias} leads cannot be told`,
           );
         }
-        reads.add(target);
-        owner = target;
+        for (const target of targets) reads.add(target);
+        owners = qualifier ? [current.name, ...targets] : targets;
       }
     }
     return [...reads];
   }
 
-  /** An association of a CDS entity, its own or one it passes on from a data source, as projections do. */
-  async #association(owner: string, alias: string, depth: number): Promise<string | undefined> {
-    if (depth > 20) return undefined;
-    const current = await this.node(owner);
-    if (current.kind !== 'cds') return undefined;
-    const own = current.definition.associations.get(alias);
-    if (own) return own;
-    for (const source of current.definition.sources) {
-      // oxlint-disable-next-line no-await-in-loop -- the first source that has it wins
-      const found = await this.#association(source, alias, depth + 1);
-      if (found) return found;
+  /**
+   * Where an association of a CDS entity leads: its own target, or else every target its data sources
+   * have for the name, since a source passes its associations on, as projections do.
+   */
+  #association(owner: string, alias: string): Promise<string[]> {
+    const key = `${owner} ${alias}`;
+    let found = this.#targets.get(key);
+    if (!found) {
+      found = this.#inherited({ sources: [owner] }, alias);
+      this.#targets.set(key, found);
     }
-    return undefined;
+    return found;
+  }
+
+  /** The targets the data sources of a definition have for an association, each source asked once. */
+  async #inherited(definition: Pick<CdsDefinition, 'sources'>, alias: string): Promise<string[]> {
+    const targets = new Set<string>();
+    const asked = new Set(definition.sources);
+    let layer = [...asked];
+    while (layer.length > 0) {
+      // oxlint-disable-next-line no-await-in-loop -- a source is only known once the one above it is read
+      const nodes = await Promise.all(layer.map((name) => this.node(name)));
+      layer = [];
+      for (const current of nodes) {
+        if (current.kind !== 'cds') continue;
+        const own = current.definition.associations.get(alias);
+        if (own) targets.add(own);
+        else layer.push(...current.definition.sources.filter((source) => !asked.has(source)));
+        for (const source of layer) asked.add(source);
+      }
+    }
+    return [...targets];
+  }
+
+  /** Every name an object answers to: a CDS entity also goes by its data definition and its SQL view. */
+  async names(current: DataNode): Promise<string[]> {
+    if (current.object?.type !== 'DDLS') return [current.name];
+    return [current.name, current.object.name, ...(await this.catalog.ddlObjects(current.object.name))];
   }
 
   /** What a selector of the given kind compares on an object, or undefined when the object has no such thing. */
@@ -123,8 +165,8 @@ class Dictionary {
     current: DataNode,
     selectors: TableSelector[],
   ): Promise<{ selector: TableSelector; value: string } | undefined> {
-    // A CDS entity also answers to the name of its data definition, so the other name is no way around a list.
-    const names = [current.name, ...(current.object?.type === 'DDLS' ? [current.object.name] : [])];
+    // Every name counts, so the other name of a CDS entity is no way around a list.
+    const names = selectors.some((selector) => selector.kind === 'name') ? await this.names(current) : [];
     for (const selector of selectors) {
       const value = selector.kind === 'name' ? names.find((name) => matchesPattern(name, selector.pattern)) : undefined;
       if (value) return { selector, value };
@@ -156,8 +198,8 @@ export function hasReadRules(rules: EffectiveRules): boolean {
  * Checks what a call reads against the table and field rules.
  *
  * `allow` is compared with the objects the call names. `deny` and hidden
- * fields are compared with everything it reads, following every view and CDS
- * entity down to its tables; at and below an object the same source lists
+ * fields are compared with everything it reads, following every view, CDS
+ * entity and replacement view down to its tables; at and below an object the same source lists
  * under `except` they no longer apply. Anything that cannot be told, such as
  * what a table function reads, is refused while such a rule is in force.
  *
@@ -253,19 +295,29 @@ export async function checkRead(
       );
     }
 
-    if (current.kind === 'table') {
-      const inForce = fieldRules(rules).filter((rule) => !exempt.has(rule.source));
-      if (inForce.length === 0) return;
-      const { fields, source } = hiddenFieldsOf(name, await dictionary.catalog.fields(name), inForce);
-      if (!source) return;
-      if (behind) {
+    const inForce = fieldRules(rules).filter((rule) => !exempt.has(rule.source));
+    if (current.kind !== 'table') {
+      // A field rule only works on a table, and one that names something else must not pass for a restriction.
+      const names = inForce.length > 0 ? await dictionary.names(current) : [];
+      for (const rule of inForce) {
+        const stray = rule.selectors.find((selector) => selector.kind === 'field' && names.includes(tableOf(selector)));
+        if (!stray) continue;
         throw new Refusal(
-          `${behind}, whose fields ${nameFields(fields)} are hidden by ${describeSource(source)}, ` +
-            `and which columns of ${path[0]} come from them cannot be told; read ${name} directly`,
+          `${behind ? `${behind}, for which` : 'for it'} ${describeSource(rule.source)} has the field rule ${formatSelector(stray)}, ` +
+            `and field rules only work on tables, which ${behind ? name : 'it'} is not; name the fields of the tables it reads instead`,
         );
       }
-      hidden.set(name, fields);
-      return;
+    } else if (inForce.length > 0) {
+      const { fields, source } = hiddenFieldsOf(name, await dictionary.catalog.fields(name), inForce);
+      // Behind its own replacement view a table's hidden fields are the ones the call already leaves out.
+      if (source && behind && name !== path[0]) {
+        const [what, from] = fields.length === 1 ? ['field', 'it'] : ['fields', 'them'];
+        throw new Refusal(
+          `${behind}, whose ${what} ${nameFields(fields)} ${fields.length === 1 ? 'is' : 'are'} hidden by ${describeSource(source)}, ` +
+            `and which columns of ${path[0]} come from ${from} cannot be told; read ${name} directly`,
+        );
+      }
+      if (source && !behind) hidden.set(name, fields);
     }
 
     const children = await dictionary.reads(current);
@@ -292,7 +344,13 @@ export async function checkRead(
 async function loadNode(catalog: Catalog, name: string): Promise<DataNode> {
   const entry = await catalog.entry(name);
   if (entry && TABLE_CLASSES.has(entry.tableClass)) {
-    return { kind: 'table', name, deliveryClass: entry.deliveryClass, object: { type: 'TABL', name } };
+    return {
+      kind: 'table',
+      name,
+      deliveryClass: entry.deliveryClass,
+      replacement: entry.replacement || undefined,
+      object: { type: 'TABL', name },
+    };
   }
   if (entry && entry.tableClass !== 'VIEW') {
     return {
@@ -333,6 +391,7 @@ async function loadNode(catalog: Catalog, name: string): Promise<DataNode> {
     for (const [alias, target] of extra.associations) definition.associations.set(alias, target);
     definition.paths.push(...extra.paths);
     definition.sources = [...new Set([...definition.sources, ...extra.sources])];
+    definition.aliases = [...new Set([...definition.aliases, ...extra.aliases])];
   }
   return { kind: 'cds', name, definition, object };
 }

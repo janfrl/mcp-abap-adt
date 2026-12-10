@@ -41,6 +41,7 @@ const TABLES_ONLY: Catalog = {
   entry: async () => ({ tableClass: 'TRANSP', deliveryClass: 'A' }),
   viewBases: async () => [],
   ddlName: async () => undefined,
+  ddlObjects: async () => [],
   ddlSource: async () => undefined,
   extensions: async () => [],
   packageOf: async () => 'ZTEST',

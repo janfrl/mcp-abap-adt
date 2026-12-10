@@ -28,22 +28,31 @@ afterEach(() => {
 /** A small dictionary: customers in KNA1, orders in VBAK, classic views and CDS entities on top. */
 const DICTIONARY = {
   dd02l: [
-    ['KNA1', 'TRANSP', 'A'],
-    ['VBAK', 'TRANSP', 'A'],
-    ['T005', 'TRANSP', 'C'],
-    ['ZV_CUSTOMER', 'VIEW', 'A'],
-    ['ZV_EXTERNAL', 'VIEW', 'A'],
-    ['ZV_STRAY', 'VIEW', ''],
-    ['ZICUSTOMER', 'VIEW', ''],
-    ['BAPIRET2', 'INTTAB', ''],
+    ['KNA1', 'TRANSP', 'A', ''],
+    ['VBAK', 'TRANSP', 'A', ''],
+    ['T005', 'TRANSP', 'C', ''],
+    // A table with a replacement object: ABAP SQL reads the view in its place.
+    ['ZOLDDOC', 'TRANSP', 'A', 'ZV_OLDDOC'],
+    ['ZV_CUSTOMER', 'VIEW', 'A', ''],
+    ['ZV_EXTERNAL', 'VIEW', 'A', ''],
+    ['ZV_STRAY', 'VIEW', '', ''],
+    ['ZICUSTOMER', 'VIEW', '', ''],
+    ['ZIPLANT', 'VIEW', '', ''],
+    ['BAPIRET2', 'INTTAB', '', ''],
   ],
   dd26s: [
     ['ZV_CUSTOMER', 'KNA1'],
     ['ZV_STRAY', 'T005'],
     ['ZICUSTOMER', 'KNA1'],
+    ['ZIPLANT', 'T005'],
   ],
-  // The SQL view of a CDS entity belongs to the entity's data definition.
-  ddldependency: [['ZICUSTOMER', 'ZI_CUSTOMER']],
+  // A data definition defines the entity and its SQL view, and need not have the name of either.
+  ddldependency: [
+    ['ZICUSTOMER', 'ZI_CUSTOMER'],
+    ['ZI_CUSTOMER', 'ZI_CUSTOMER'],
+    ['ZIPLANT', 'ZDDL_PLANT'],
+    ['ZI_PLANT', 'ZDDL_PLANT'],
+  ],
   ddddlsrc: [['ZI_ORDER_PLAIN', 'ZX_ORDER_EXT']],
   // ZV_STRAY has no entry, as a generated object can.
   tadir: [
@@ -77,6 +86,8 @@ const DICTIONARY = {
     ['VBAK', 'VBELN', 'VBELN_VA', '0002'],
     ['VBAK', 'KUNNR', 'KUNAG', '0003'],
     ['T005', 'LAND1', 'LAND1', '0001'],
+    ['ZOLDDOC', 'DOCNR', 'DOCNR', '0001'],
+    ['ZOLDDOC', 'KUNNR', 'KUNNR', '0002'],
   ],
 };
 
@@ -111,6 +122,25 @@ define view entity ZI_CUSTOMER as select from kna1
   key SalesOrder,
       _Customer.Customer as CustomerId
 }`,
+  ZDDL_PLANT: `define view ZI_PLANT as select from t005 { key land1 as Plant }`,
+  ZV_OLDDOC: `define view entity ZV_OLDDOC as select from vbak as doc inner join zolddoc as old on old.docnr = doc.vbeln
+{
+  key doc.vbeln as docnr,
+      doc.kunnr
+}`,
+  // An association through an alias, as a data source, and one named without the underscore.
+  ZI_ORDER_ALIAS: `define view entity ZI_ORDER_ALIAS as select from ZI_ORDER_PLAIN as so
+{
+  key so.SalesOrder,
+      so._Customer( p_x: 1 ).Country as CustomerCountry
+}`,
+  ZI_ORDER_SOURCE: `define view entity ZI_ORDER_SOURCE as select from ZI_ORDER_PLAIN._Customer as c { key c.Customer }`,
+  ZI_ORDER_BARE: `define view entity ZI_ORDER_BARE as select from vbak as a
+  association [0..1] to kna1 as Customer on Customer.kunnr = a.kunnr
+{
+  key a.vbeln,
+      Customer.name1
+}`,
   ZTF_ORDERS: `define table function ZTF_ORDERS returns { key client : abap.clnt; } implemented by method zcl_x=>read;`,
 };
 
@@ -126,10 +156,13 @@ function fakeCatalog(sources = SOURCES): Catalog & { asked: string[] } {
     entry: async (name) => {
       asked.push(`entry:${name}`);
       const [row] = rows('dd02l', 0, name);
-      return row ? ({ tableClass: row[1], deliveryClass: row[2] } satisfies DictionaryEntry) : undefined;
+      return row
+        ? ({ tableClass: row[1], deliveryClass: row[2], replacement: row[3] } satisfies DictionaryEntry)
+        : undefined;
     },
     viewBases: async (view) => rows('dd26s', 0, view).map((row) => row[1]),
     ddlName: async (name) => rows('ddldependency', 0, name)[0]?.[1],
+    ddlObjects: async (ddl) => rows('ddldependency', 1, ddl).map((row) => row[0]),
     ddlSource: async (ddl) => sources[ddl],
     extensions: async (ddl) => rows('ddddlsrc', 0, ddl).map((row) => row[1]),
     packageOf: async (type, name) => DICTIONARY.tadir.find((row) => row[0] === type && row[1] === name)?.[2],
@@ -181,10 +214,25 @@ describe('parseCdsSource', () => {
       union all select from f { key k, '' as Text, '' as UnitName }`) as CdsDefinition;
 
     expect(parsed.sources).toEqual(['A', 'B', 'F']);
-    expect(parsed.paths).toEqual([['_ITEM', '_UNIT']]);
+    // A and B are aliases as far as the definition goes; what is no association leads nowhere.
+    expect(parsed.paths).toEqual([['A'], ['B'], ['_ITEM', '_UNIT']]);
     expect(
       (parseCdsSource('define view entity ZC as projection on ZI_ORDER { key SalesOrder }') as CdsDefinition).sources,
     ).toEqual(['ZI_ORDER']);
+  });
+
+  it('reads paths behind an alias, with parameters, as a data source and without the underscore', () => {
+    const paths = Object.fromEntries(
+      Object.entries(SOURCES).map(([name, source]) => [name, (parseCdsSource(source) as CdsDefinition).paths]),
+    );
+
+    expect(paths.ZI_ORDER_ALIAS).toEqual([['SO'], ['SO', '_CUSTOMER']]);
+    expect(paths.ZI_ORDER_SOURCE).toEqual([['ZI_ORDER_PLAIN', '_CUSTOMER'], ['C']]);
+    expect(paths.ZI_ORDER_BARE).toEqual([['A'], ['CUSTOMER']]);
+    expect(paths.ZI_CUSTOMER).toEqual([]);
+    expect((parseCdsSource(SOURCES.ZV_OLDDOC) as CdsDefinition).aliases).toEqual(['DOC', 'OLD']);
+    expect((parseCdsSource(SOURCES.ZI_ORDER_SOURCE) as CdsDefinition).aliases).toEqual(['C']);
+    expect((parseCdsSource(SOURCES.ZI_CUSTOMER) as CdsDefinition).aliases).toEqual(['KNA1']);
   });
 
   it('refuses definitions whose data comes from code', () => {
@@ -290,6 +338,59 @@ describe('denied tables', () => {
     expect(await check(rules, ['ZV_STRAY'])).toMatchObject({
       refusal: expect.stringContaining('its package cannot be told'),
     });
+  });
+
+  it('denies a table behind a path through an alias, a path as data source and an association without the underscore', async () => {
+    const rules = rulesFrom({ tables: { deny: ['KNA1'] } });
+
+    expect(await check(rules, ['ZI_ORDER_ALIAS'])).toMatchObject({
+      refusal: expect.stringContaining('ZI_ORDER_ALIAS -> ZI_CUSTOMER -> KNA1'),
+    });
+    expect(await check(rules, ['ZI_ORDER_SOURCE'])).toMatchObject({
+      refusal: expect.stringContaining('ZI_ORDER_SOURCE -> ZI_CUSTOMER -> KNA1'),
+    });
+    expect(await check(rules, ['ZI_ORDER_BARE'])).toMatchObject({
+      refusal: expect.stringContaining('ZI_ORDER_BARE -> KNA1'),
+    });
+  });
+
+  it('takes an alias for the data source it names, also where it looks like an association', async () => {
+    const catalog = fakeCatalog({
+      ...SOURCES,
+      ZI_ORDER_PLAIN: `define view entity ZI_ORDER_PLAIN as select from vbak as _Order
+  inner join t005 as _Country on _Country.land1 = _Order.kunnr
+{
+  key _Order.vbeln as SalesOrder,
+      _Country.land1 as Country
+}`,
+    });
+
+    expect(await check(rulesFrom({ tables: { deny: ['KNA1'] } }), ['ZI_ORDER_PLAIN'], catalog)).toEqual(FINE);
+  });
+
+  it('reads a table with a replacement object through the view that replaces it', async () => {
+    expect(await check(rulesFrom({ tables: { deny: ['VBAK'] } }), ['ZOLDDOC'])).toMatchObject({
+      refusal:
+        'ZOLDDOC may not be read on system "dev": it reads VBAK (ZOLDDOC -> ZV_OLDDOC -> VBAK), which the configuration denies.',
+    });
+    expect(await check(rulesFrom({ fields: { hide: ['VBAK-KUNNR'] } }), ['ZOLDDOC'])).toMatchObject({
+      refusal: expect.stringContaining('whose field KUNNR is hidden by the configuration'),
+    });
+    // The view reads the table it replaces, whose hidden fields the call leaves out already.
+    expect(await check(rulesFrom({ fields: { hide: ['ZOLDDOC-KUNNR'] } }), ['ZOLDDOC'])).toEqual({
+      hidden: new Map([['ZOLDDOC', ['KUNNR']]]),
+    });
+    expect(await check(rulesFrom({ tables: { deny: ['VBAK'], except: ['ZOLDDOC'] } }), ['ZOLDDOC'])).toEqual(FINE);
+  });
+
+  it('takes a CDS entity, its data definition and its SQL view for one object, whichever is named', async () => {
+    const denied = { refusal: expect.stringContaining('the configuration denies it') };
+
+    expect(await check(rulesFrom({ tables: { deny: ['ZICUSTOMER'] } }), ['ZI_CUSTOMER'])).toMatchObject(denied);
+    expect(await check(rulesFrom({ tables: { deny: ['ZI_PLANT'] } }), ['ZIPLANT'])).toMatchObject(denied);
+    expect(await check(rulesFrom({ tables: { deny: ['ZIPLANT'] } }), ['ZI_PLANT'])).toMatchObject(denied);
+    expect(await check(rulesFrom({ tables: { deny: ['ZDDL_PLANT'] } }), ['ZI_PLANT'])).toMatchObject(denied);
+    expect(await check(rulesFrom({ tables: { deny: ['T005'], except: ['ZIPLANT'] } }), ['ZI_PLANT'])).toEqual(FINE);
   });
 
   it('takes the SQL view of a CDS entity for the entity it belongs to', async () => {
@@ -436,11 +537,26 @@ describe('field rules', () => {
   it('refuses a view over a table with hidden fields, unless the view is an exception', async () => {
     const rules = rulesFrom({ fields: { hide: ['*-NAME1'] } });
     expect(await check(rules, ['ZI_CUSTOMER'])).toMatchObject({
-      refusal: expect.stringContaining('whose fields NAME1 are hidden by the configuration'),
+      refusal: expect.stringContaining('whose field NAME1 is hidden by the configuration'),
     });
 
     const excepted = rulesFrom({ fields: { hide: ['*-NAME1'] }, tables: { except: ['ZI_CUSTOMER'] } });
     expect(await check(excepted, ['ZI_CUSTOMER'])).toEqual(FINE);
+  });
+
+  it('refuses a view or CDS entity a field rule names, since the rule would do nothing', async () => {
+    expect(await check(rulesFrom({ fields: { allow: ['ZI_CUSTOMER-CUSTOMER'] } }), ['ZI_CUSTOMER'])).toMatchObject({
+      refusal:
+        'ZI_CUSTOMER may not be read on system "dev": for it the configuration has the field rule ZI_CUSTOMER-CUSTOMER, ' +
+        'and field rules only work on tables, which it is not; name the fields of the tables it reads instead.',
+    });
+    expect(await check(rulesFrom({ fields: { hide: ['ZICUSTOMER-COUNTRY'] } }), ['ZI_ORDER'])).toMatchObject({
+      refusal: expect.stringContaining(
+        'it reads ZI_CUSTOMER (ZI_ORDER -> ZI_CUSTOMER), for which the configuration has the field rule ZICUSTOMER-COUNTRY',
+      ),
+    });
+    // A pattern for the table is meant for tables, and leaves views alone.
+    expect(await check(rulesFrom({ fields: { hide: ['Z*-COUNTRY'] } }), ['ZI_CUSTOMER'])).toEqual(FINE);
   });
 
   it('refuses the view even when the same query also reads the table directly', async () => {
@@ -708,12 +824,13 @@ describe('AdtCatalog', () => {
     await catalog.entry('KNA1');
 
     expect([kna1, vbak, none]).toEqual([
-      { tableClass: 'TRANSP', deliveryClass: 'A' },
-      { tableClass: 'TRANSP', deliveryClass: 'A' },
+      { tableClass: 'TRANSP', deliveryClass: 'A', replacement: '' },
+      { tableClass: 'TRANSP', deliveryClass: 'A', replacement: '' },
       undefined,
     ]);
     expect(sap.statements).toEqual([
-      "SELECT tabname, tabclass, contflag FROM dd02l WHERE tabname IN ('KNA1', 'VBAK', 'NOPE') AND as4local = 'A'",
+      // A name per line, since the data preview cuts a line off after 255 characters.
+      "SELECT tabname, tabclass, contflag, viewref FROM dd02l WHERE tabname IN ('KNA1',\n'VBAK',\n'NOPE') AND as4local = 'A'",
     ]);
     expect(await catalog.fields('KNA1')).toEqual([
       { name: 'MANDT', dataElement: 'MANDT' },
@@ -724,5 +841,19 @@ describe('AdtCatalog', () => {
     expect(await catalog.componentOf('VS')).toBe('SD-MD-CM');
     expect(await catalog.ddlSource('ZI_COUNTRY')).toContain('define view entity');
     expect(await catalog.ddlSource('ZI_NOPE')).toBeUndefined();
+  });
+
+  it('takes an answer that was cut off for an error', async () => {
+    const cut = dataPreview([['KNA1', 'MANDT', 'MANDT', '0001']]).replace(
+      '</dataPreview:tableData>',
+      '<dataPreview:totalRows>2</dataPreview:totalRows></dataPreview:tableData>',
+    );
+    const fetch = (async () =>
+      new Response(cut, { status: 200, headers: { 'x-csrf-token': 'TOKEN' } })) as unknown as typeof globalThis.fetch;
+    const catalog = new AdtCatalog(
+      new SapConnection('dev', testSystem(), { providers: [createInlineProvider()], fetch }),
+    );
+
+    await expect(catalog.fields('KNA1')).rejects.toThrow(/more rows than one lookup returns/u);
   });
 });

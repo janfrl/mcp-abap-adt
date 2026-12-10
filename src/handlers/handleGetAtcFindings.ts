@@ -206,6 +206,29 @@ async function readAtcCustomizing(
   return { systemCheckVariant: valueOf('systemCheckVariant'), referencedVariant: valueOf('referencedVariant') };
 }
 
+/**
+ * Why a call that names no variant may not run: the rules do not let the system default run.
+ * The server asks before it logs the call, so the log says what became of it.
+ */
+export async function defaultVariantRefusal(
+  connection: SapConnection,
+  rules: EffectiveRules,
+): Promise<string | undefined> {
+  if (rules.atcVariants.allow.length === 0 && rules.atcVariants.deny.length === 0) return undefined;
+  try {
+    const { systemCheckVariant } = await readAtcCustomizing(connection);
+    return systemCheckVariant ? refusalOfDefault(rules, systemCheckVariant, connection.name) : undefined;
+  } catch {
+    // The handler reads it again and reports what went wrong.
+    return undefined;
+  }
+}
+
+function refusalOfDefault(rules: EffectiveRules, variant: string, system: string): string | undefined {
+  const refusal = atcVariantRefusal(rules, variant, system);
+  return refusal ? `The system default ${variant} is not allowed. ${refusal}` : undefined;
+}
+
 function formatFinding(finding: AtcFinding): string {
   const where = finding.subObject ? `line ${finding.line} in ${finding.subObject}` : `line ${finding.line}`;
   const check = finding.messageId ? `${finding.checkTitle} [${finding.messageId}]` : finding.checkTitle;
@@ -347,8 +370,8 @@ export async function handleGetAtcFindings(
     }
 
     if (!requested) {
-      const defaultRefusal = atcVariantRefusal(rules, variant, connection.name);
-      if (defaultRefusal) throw new Error(`The system default ${variant} is not allowed. ${defaultRefusal}`);
+      const defaultRefusal = refusalOfDefault(rules, variant, connection.name);
+      if (defaultRefusal) throw new Error(defaultRefusal);
     }
 
     await assertVariantIsOffered(connection, variant);

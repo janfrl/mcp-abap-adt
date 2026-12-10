@@ -101,7 +101,7 @@ An exception only lifts what its own source denies: a local exception does not l
 
 ### What the server looks up
 
-A list of names in `allow` is settled by the name alone. Everything else is answered from the ABAP Dictionary of the system. What a classic view reads are its base tables; what a CDS entity reads are its data sources, the targets of the associations it follows with a path expression, and its extensions. An association a view only exposes reads nothing, so it is not held against the view; a path through it, in the view itself or in a query, is.
+A list of names in `allow` is settled by the name alone. Everything else is answered from the ABAP Dictionary of the system. What a classic view reads are its base tables; what a CDS entity reads are its data sources, the targets of the associations it follows with a path expression, and its extensions. An association a view only exposes reads nothing, so it is not held against the view; a path through it, in the view itself or in a query, is. A table with a replacement object reads the view that replaces it, as `MSEG` and `COEP` do on SAP S/4HANA. A name on a list covers a CDS entity under each of its names: the entity, its data definition and its SQL view.
 
 Whatever the server cannot see into is refused while a deny list or a field rule is in force: a table function, a custom entity, an object it cannot find, an object whose package cannot be told while a list goes by package, or a lookup the system does not answer. The lookups need read access to the dictionary tables (DD02L, DD26S, DD03L, DDLDEPENDENCY, DDDDLSRC, TADIR, TDEVC, DF14L) and the CDS sources; answers are cached for ten minutes.
 
@@ -121,7 +121,7 @@ Whatever the server cannot see into is refused while a deny list or a field rule
 
 Since an entry decides which table is limited, the table has to be spelt out; `*` is allowed in the field only. Where allow lists of several levels name the same table, a field has to be on each of them, and `fields.hide` still applies on top.
 
-Whatever the two lists keep out of a table counts as hidden. `GetTableContents` selects the other fields and says which ones it left out. `ExecuteQuery` refuses a query that selects every column (`*`) of such a table or names a hidden field anywhere, since which table a column of a query comes from cannot always be told; a field of the same name in another table of the query is refused with it. A view over a table with hidden fields is refused, since its columns cannot be matched to the hidden ones; read the table directly, or list the view under `tables.except` once it was reviewed.
+Whatever the two lists keep out of a table counts as hidden. `GetTableContents` selects the other fields and says which ones it left out. `ExecuteQuery` refuses a query that selects every column (`*`) of such a table or names a hidden field anywhere, since which table a column of a query comes from cannot always be told; a field of the same name in another table of the query is refused with it. A view over a table with hidden fields is refused, since its columns cannot be matched to the hidden ones; read the table directly, or list the view under `tables.except` once it was reviewed. A field rule that names a view or CDS entity instead of a table would restrict nothing, so reading that object is refused until the rule names the fields of the tables it reads.
 
 ## Row limit
 

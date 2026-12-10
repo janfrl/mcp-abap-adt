@@ -281,12 +281,13 @@ function restricted(name: string, overrides: Partial<ResolvedSystem>, config: Co
 async function connectRestricted(
   systems: Record<string, ResolvedSystem>,
   audit = new AuditLog({ enabled: false, dir: '', required: false }),
+  body = '<abap>source</abap>',
 ) {
   const registry = new ConnectionRegistry(
     { errors: [], sources: [], systems: new Map(Object.entries(systems)), defaultSystem: Object.keys(systems)[0] },
     {
       providers: [createInlineProvider()],
-      fetch: (async () => new Response('<abap>source</abap>', { status: 200 })) as unknown as typeof globalThis.fetch,
+      fetch: (async () => new Response(body, { status: 200 })) as unknown as typeof globalThis.fetch,
     },
   );
   const client = new Client({ name: 'test', version: '1.0.0' });
@@ -383,6 +384,28 @@ describe('rules over the protocol', () => {
       { tool: 'GetProgram', system: 'dev', decision: 'allowed', subject: { program_name: 'ZFOO' } },
       { tool: 'ExecuteQuery', system: 'dev', decision: 'refused', subject: { tables: ['USR02'] } },
     ]);
+  });
+
+  it('records a call as refused when the system default check variant may not run', async () => {
+    const client = await connectRestricted(
+      { dev: restricted('dev', { atcVariants: { deny: ['ZSYSTEM_DEFAULT'] } }) },
+      new AuditLog({ enabled: true, dir: auditDir, required: false }),
+      '<atc:customizing xmlns:atc="http://www.sap.com/adt/atc"><properties>' +
+        '<property name="systemCheckVariant" value="ZSYSTEM_DEFAULT"/></properties></atc:customizing>',
+    );
+
+    const result = await client.callTool({
+      name: 'GetAtcFindings',
+      arguments: { object_type: 'program', object_name: 'ZFOO' },
+    });
+
+    expect(textOf(result)).toContain('The system default ZSYSTEM_DEFAULT is not allowed.');
+    const [file] = await readdir(auditDir);
+    expect(JSON.parse(await readFile(join(auditDir, file), 'utf8'))).toMatchObject({
+      tool: 'GetAtcFindings',
+      decision: 'refused',
+      reason: expect.stringContaining('ZSYSTEM_DEFAULT'),
+    });
   });
 
   it('refuses every call when a required audit log cannot be written', async () => {
