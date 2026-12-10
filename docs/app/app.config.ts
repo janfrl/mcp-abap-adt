@@ -12,6 +12,12 @@ export default defineAppConfig({
     rootDir: 'docs',
   },
   ui: {
+    // The header is the page seen through glass, so it takes the tone of the page, app.css.
+    header: {
+      slots: {
+        root: 'bg-(--page-bg)/75',
+      },
+    },
     // The landing page, content/index.md, is built from these components.
     pageHero: {
       slots: {
@@ -42,6 +48,12 @@ export default defineAppConfig({
         title: 'text-lg',
       },
     },
+    // Documentation pages: the eyebrow in small monospace capitals, as on the landing page.
+    pageHeader: {
+      slots: {
+        headline: 'font-mono text-xs uppercase tracking-widest',
+      },
+    },
     pageCTA: {
       slots: {
         container: 'sm:py-16 lg:py-20',
@@ -49,9 +61,50 @@ export default defineAppConfig({
         description: 'mx-auto max-w-2xl',
       },
     },
+    // A soft neutral button is a small sheet, like the Copy page button over a page:
+    // the grey Nuxt UI gives it would be the tone of the light page itself.
+    button: {
+      compoundVariants: [
+        {
+          color: 'neutral',
+          variant: 'soft',
+          class: 'bg-(--sheet-bg) disabled:bg-(--sheet-bg) aria-disabled:bg-(--sheet-bg)',
+        },
+      ],
+    },
     prose: {
       codeIcon: {
         jsonc: 'i-vscode-icons-file-type-json',
+      },
+      // What one reads from takes --sheet-bg, app.css: white on the grey page of the
+      // light mode, the muted tone on the dark page.
+      // The head of a block with a file name is the head of a panel, app.css: a
+      // tint over the white sheet in light mode, the tone of the page in dark mode.
+      pre: {
+        slots: {
+          base: 'bg-(--sheet-bg)',
+          header: 'bg-(--panel-head-bg)',
+        },
+      },
+      codeGroup: {
+        slots: {
+          list: 'bg-(--panel-head-bg)',
+        },
+      },
+      // The anchor that shows beside a heading sits on the page like a sheet.
+      h1: { slots: { leading: 'bg-(--sheet-bg)' } },
+      h2: { slots: { leading: 'bg-(--sheet-bg)' } },
+      h3: { slots: { leading: 'bg-(--sheet-bg)' } },
+      h4: { slots: { leading: 'bg-(--sheet-bg)' } },
+      code: {
+        variants: {
+          color: {
+            neutral: 'bg-(--sheet-bg)',
+          },
+        },
+      },
+      thead: {
+        base: 'bg-(--sheet-bg)',
       },
     },
   },

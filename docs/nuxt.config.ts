@@ -36,6 +36,18 @@ export default defineNuxtConfig({
       markdown: {
         highlight: {
           langs: ['jsonc', 'ini', 'sql'],
+          // One family for both colour modes, so the same code is coloured by the
+          // same rules in each. Nuxt UI sets three Material themes under these
+          // three keys, and its light one draws strings, punctuation and comments
+          // at a contrast below 3:1. Of the GitHub themes, the default pair keeps
+          // every token at 4.5:1 or more on the code blocks of the site, comments
+          // in the dark one included. default is what shows before the colour
+          // mode is known.
+          theme: {
+            default: 'github-light-default',
+            light: 'github-light-default',
+            dark: 'github-dark-default',
+          },
         },
       },
     },

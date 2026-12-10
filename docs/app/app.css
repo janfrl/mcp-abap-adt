@@ -1,4 +1,38 @@
 /*
+ * The ground of the light mode. Nuxt UI has one token, --ui-bg, for the page and
+ * for what lies on it, so the page gets a tone of its own here, step 50 of the
+ * neutral scale, and cards, the chat card and buttons keep --ui-bg, white. The
+ * header, which is the page seen through glass, follows the page in
+ * app.config.ts. What one reads from, a code block, inline code, the head of a
+ * table, is a sheet: --sheet-bg, which app.config.ts gives to those three. On the
+ * grey page a sheet is white, lighter than the page, like paper on a desk. Dark
+ * mode keeps what Nuxt UI has: the page is --ui-bg and a sheet the muted tone.
+ */
+:root {
+  --page-bg: var(--ui-bg);
+  --sheet-bg: var(--ui-bg-muted);
+}
+
+:root:not(.dark) {
+  --page-bg: var(--ui-color-neutral-50);
+  --sheet-bg: var(--ui-bg);
+}
+
+body {
+  background-color: var(--page-bg);
+}
+
+/*
+ * The accent as text. In light mode --ui-primary is step 700, the first step of
+ * emerald that reaches a contrast of 4.5:1, so that links, labels and icons in it
+ * can be read. The rule is unlayered and so beats the theme layer of Nuxt UI; it
+ * leaves out dark mode, which keeps the step 400 Nuxt UI sets.
+ */
+:root:not(.dark) {
+  --ui-primary: var(--ui-color-primary-700);
+}
+
+/*
  * The accent as light. Glow and hatching are not text: they keep the bright step
  * Nuxt UI starts from in either mode, whatever step text takes.
  */
@@ -26,6 +60,27 @@
 
 .landing-visual > div {
   margin-block: 0;
+}
+
+/*
+ * Surfaces of a panel, a picture on the landing page or a code block with a file
+ * name. On the page a panel is a sheet: in light mode white, with its head tinted
+ * the way the head of the hero chat is. A card is a sheet itself, so inside it
+ * the body of a picture is the muted tone, inset, and the head takes the white of
+ * the card. Dark mode has the muted body and the head in the tone of the page
+ * either way.
+ */
+:root {
+  --panel-head-bg: var(--ui-bg);
+}
+
+:root:not(.dark) {
+  --panel-head-bg: color-mix(in oklab, var(--ui-bg-elevated) 50%, var(--ui-bg));
+}
+
+:root .landing-card .landing-visual {
+  --sheet-bg: var(--ui-bg-muted);
+  --panel-head-bg: var(--ui-bg);
 }
 
 .landing-visual pre {
@@ -213,4 +268,49 @@
 
 .dark .landing-hero-hatch {
   --hatch-strength: 14%;
+}
+
+/*
+ * Light mode strengths. A tint stands off a near-white page less than the same
+ * tint off a near-black one, so these are raised until each effect stands off
+ * its ground about as far as in dark mode, measured as the distance in oklab at
+ * its strongest point. The line cannot get there; at 80% it is as far as a line
+ * should go. The hero hatching is level already.
+ */
+:root:not(.dark) .landing-hero-line {
+  --hero-line-strength: 80%;
+}
+
+:root:not(.dark) .landing-hero-glow {
+  --hero-glow-strength: 24%;
+}
+
+:root:not(.dark) .hatch-primary.hatch-fade-pointer {
+  --hatch-strength: 40%;
+}
+
+:root:not(.dark) .hatch-strong {
+  --hatch-strength: 52%;
+}
+
+:root:not(.dark) .hatch-bright {
+  --hatch-strength: 35%;
+}
+
+/*
+ * Depth of the light mode. A light page shows what lies on it by lightness and
+ * shadow, and step 50 against white is a difference one barely sees. The page
+ * takes step 100 instead, so that cards, panels and code blocks stand off it as
+ * white sheets, and what is raised on the landing page casts a shadow one step
+ * below the hero chat's. On step 100 the muted text of Nuxt UI, step 500, falls
+ * to 4.4:1; a tenth of step 600 brings it back over 4.5:1. Dark mode keeps what
+ * it has.
+ */
+:root:not(.dark) {
+  --page-bg: var(--ui-color-neutral-100);
+  --ui-text-muted: color-mix(in oklab, var(--ui-color-neutral-600) 10%, var(--ui-color-neutral-500));
+}
+
+:root:not(.dark) :is(.landing-card, .landing-visual:not(.landing-card .landing-visual) > *) {
+  @apply shadow-lg shadow-neutral-900/10;
 }

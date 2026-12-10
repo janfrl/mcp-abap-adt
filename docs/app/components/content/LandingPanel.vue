@@ -29,10 +29,10 @@ defineProps<{
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-md border border-muted bg-muted text-sm/6">
+  <div class="overflow-hidden rounded-md border border-muted bg-(--sheet-bg) text-sm/6">
     <div
       v-if="command || caption"
-      class="flex items-baseline gap-2 border-b border-muted bg-default px-4 py-3"
+      class="flex items-baseline gap-2 border-b border-muted bg-(--panel-head-bg) px-4 py-3"
     >
       <template v-if="command">
         <span class="select-none font-mono text-dimmed">$</span>
