@@ -310,7 +310,7 @@ What it takes before you point a model at more than a sandbox.
     description: A team file in your repository holds the systems and the rules, and no secrets.
     spotlight: true
     title: One command per colleague
-    to: /configuration/systems#onboarding-a-whole-team
+    to: /configuration/team-files
     ---
       :::::div{.landing-visual}
         ::::::landing-panel

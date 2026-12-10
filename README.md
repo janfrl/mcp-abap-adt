@@ -81,7 +81,7 @@ Nothing here can write, and every call runs under the SAP authorizations of the 
 ## Documentation
 
 - **Getting started:** [Quick start](docs/content/1.getting-started/1.quick-start.md), [Installation](docs/content/1.getting-started/2.installation.md), [MCP clients](docs/content/1.getting-started/3.clients.md), [Migrating from mario-andreschak/mcp-abap-adt](docs/content/1.getting-started/4.migration.md)
-- **Configuration:** [Configuring systems](docs/content/2.configuration/1.systems.md), [Credentials](docs/content/2.configuration/2.credentials.md), [Rules, roles and team files](docs/content/2.configuration/3.rules.md)
+- **Configuration:** [Configuring systems](docs/content/2.configuration/1.systems.md), [Credentials](docs/content/2.configuration/2.credentials.md), [Rules and roles](docs/content/2.configuration/3.rules.md), [Team files](docs/content/2.configuration/4.team-files.md)
 - **Reference:** [Tools](docs/content/3.reference/1.tools.md), [Command line](docs/content/3.reference/2.cli.md), [Settings](docs/content/3.reference/3.settings.md)
 - **Operations:** [Troubleshooting](docs/content/4.operations/1.troubleshooting.md), [Debugging](docs/content/4.operations/2.debugging.md), [Security model](docs/content/4.operations/3.security.md)
 - **[Contributing](CONTRIBUTING.md):** the build, test and release commands, and how to preview the documentation site.
