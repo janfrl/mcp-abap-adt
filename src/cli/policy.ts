@@ -1,6 +1,6 @@
 import { loadAppConfig } from '../config/load.js';
 import { defaultRcDir } from './rcFile.js';
-import { atcParts, dataRuleParts, teamMark } from './rulesSummary.js';
+import { atcParts, auditLogValue, dataRuleParts, labelled, teamFilesValue, teamMark } from './rulesSummary.js';
 import type { SetupDeps } from './setup.js';
 import { defaultIo } from './storeCredentials.js';
 import { renderTable } from './table.js';
@@ -25,23 +25,11 @@ export async function policy(options: PolicyOptions = {}, deps: SetupDeps = {}):
   });
 
   const teamFiles = config.teamFiles?.files ?? [];
-  const lines: string[] = [];
-  if (teamFiles.length === 0) {
-    lines.push(`Team files    none (in ${config.teamFiles?.dir ?? 'the sources directory'})`);
-  } else {
-    lines.push(
-      `Team files    ${teamFiles.map((file) => `${file.name}${file.error ? ' (UNUSABLE, every system is blocked)' : ''}`).join(', ')}`,
-      `              in ${config.teamFiles?.dir}; mcp-abap-adt sources lists them`,
-    );
-  }
-  lines.push(
-    `Audit log     ${
-      config.audit?.enabled
-        ? `on, in ${config.audit.dir}${config.audit.required ? ' (required by a team file)' : ''}`
-        : 'off (mcp-abap-adt config audit.enabled true)'
-    }`,
+  const lines: string[] = [
+    ...labelled('Team files', 14, teamFilesValue(config)),
+    ...labelled('Audit log', 14, [auditLogValue(config)]),
     '',
-  );
+  ];
 
   const rows = [...config.systems].map(([name, system]) => {
     const rules = system.rules;

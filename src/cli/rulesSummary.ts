@@ -1,4 +1,4 @@
-import type { EffectiveRules, RuleSource } from '../config/schema.js';
+import type { EffectiveRules, ResolvedAppConfig, RuleSource } from '../config/schema.js';
 import { formatSelector, type FieldSelector, type TableSelector } from '../config/selectors.js';
 import { allowedAtcVariants, deniedAtcVariants } from '../policy/rules.js';
 
@@ -53,4 +53,29 @@ export function summariseRules(rules: EffectiveRules | undefined): string {
   const variants = atcParts(rules);
   if (variants.length > 0) parts.push(`atc: ${variants.join(' ')}`);
   return parts.join(' ');
+}
+
+/**
+ * The team files and the audit log as `config` and `policy` both show them, so
+ * the two commands word the same state the same way. Each line is a value
+ * without its label; a further line continues the one before.
+ */
+export function teamFilesValue(config: ResolvedAppConfig): string[] {
+  const files = config.teamFiles?.files ?? [];
+  if (files.length === 0) return [`none (in ${config.teamFiles?.dir ?? 'the sources directory'})`];
+  return [
+    files.map((file) => `${file.name}${file.error ? ' (UNUSABLE, every system is blocked)' : ''}`).join(', '),
+    `in ${config.teamFiles?.dir}; mcp-abap-adt sources lists them`,
+  ];
+}
+
+export function auditLogValue(config: ResolvedAppConfig): string {
+  const audit = config.audit;
+  if (!audit?.enabled) return 'off (mcp-abap-adt config audit.enabled true)';
+  return `on, in ${audit.dir}${audit.required ? ' (required by a team file)' : ''}`;
+}
+
+/** A label padded to `width`, then its value lines, the further ones indented to the value. */
+export function labelled(label: string, width: number, values: string[]): string[] {
+  return values.map((value, index) => `${(index === 0 ? label : '').padEnd(width)}${value}`);
 }

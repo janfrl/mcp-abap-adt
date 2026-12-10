@@ -5,7 +5,7 @@ import { RoleNameSchema, STANDARD_ROLES, type ResolvedAppConfig, type ResolvedSy
 import { ConnectionRegistry } from '../connection/registry.js';
 import { defaultRcDir, isRcSafeName, rcPathIn, readRc, writeRc, type RcConfig } from './rcFile.js';
 import { defaultIo, type CliDeps } from './storeCredentials.js';
-import { summariseRules } from './rulesSummary.js';
+import { auditLogValue, labelled, summariseRules, teamFilesValue } from './rulesSummary.js';
 import { closest } from './suggest.js';
 import { renderTable } from './table.js';
 
@@ -208,16 +208,14 @@ function show(resolved: ResolvedAppConfig, rcPath: string): string {
       settingsOf(resolved.systems.get(entry.name) as ResolvedSystem),
       summariseRules(resolved.systems.get(entry.name)?.rules),
     ]);
-  const { teamFiles, audit } = resolved;
-  const teams = (teamFiles?.files ?? []).map((file) => `${file.name}${file.error ? ' (UNUSABLE)' : ''}`);
   const lines = [
     `defaultSystem       ${resolved.defaultSystem ?? '(none)'}`,
     `importFioriSystems  ${resolved.importFioriSystems === true}`,
-    `team files          ${teams.length > 0 ? teams.join(', ') : '(none)'}`,
-    `audit log           ${audit?.enabled ? `${audit.dir}${audit.required ? ' (required by a team file)' : ''}` : 'off'}`,
+    ...labelled('Team files', 20, teamFilesValue(resolved)),
+    ...labelled('Audit log', 20, [auditLogValue(resolved)]),
     '',
     rows.length > 0
-      ? renderTable(['system', 'url', 'client', 'origin', 'credentials', 'settings', 'restrictions'], rows)
+      ? `${renderTable(['system', 'url', 'client', 'origin', 'credentials', 'settings', 'restrictions'], rows)}\n* = default system`
       : 'No systems.',
   ];
   if (resolved.errors.length > 0) {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { config, SYSTEM_KEYS } from '../../src/cli/config.js';
+import { policy } from '../../src/cli/policy.js';
 import type { CliIo } from '../../src/cli/storeCredentials.js';
 import { SystemConfigSchema } from '../../src/config/schema.js';
 
@@ -56,6 +57,22 @@ describe('config', () => {
     expect(out()).toContain('importFioriSystems  false');
     expect(out()).toMatch(/DEV100 \*\s+https:\/\/dev\.example\.com\s+100\s+config-file\s+keychain\s+language=EN/u);
     expect(out()).toContain(rcPath);
+  });
+
+  it('words the team files and the audit log as policy does, and explains the star', async () => {
+    await writeFile(rcPath, RC, 'utf8');
+    const shown = collectingIo();
+    const ruled = collectingIo();
+
+    await config({}, { io: shown.io, rcDir });
+    await policy({}, { io: ruled.io, rcDir });
+
+    for (const label of ['Team files', 'Audit log']) {
+      const value = (text: string) => new RegExp(`^${label}\\s+(.*)$`, 'mu').exec(text)?.[1];
+      expect(value(shown.out()), label).toBeDefined();
+      expect(value(shown.out()), label).toBe(value(ruled.out()));
+    }
+    expect(shown.out()).toContain('* = default system');
   });
 
   it('sets a global setting with the right type', async () => {
