@@ -35,6 +35,8 @@ It ships what is already on `main` and nothing that changes a name, a default or
 - The configuration loader ships on a release candidate of its library, since no stable version exists yet.
 - With it, a `.ts` config file is loaded with Node's built-in type stripping, and a config file that extends a remote source needs the package `giget` installed.
   Neither was documented for 2.8, and every documented format loads as before.
+- A JSONC config file is parsed strictly.
+  A slip such as a missing comma or a single-quoted key, which 2.8 read past, is refused and reported with the name of the file.
 - Without `XDG_CONFIG_HOME`, an rc file in `~/.config` is read as well and wins over the one in the home directory.
   The server reports such a file.
 

@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { loadConfig } from 'c12';
@@ -143,6 +143,31 @@ function loadDotenv(cwd: string, env: NodeJS.ProcessEnv): void {
   }
 }
 
+/** The files of a directory whose names start with a prefix; none when the directory cannot be read. */
+function filesStartingWith(dir: string, prefix: string): string[] {
+  try {
+    return readdirSync(dir)
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => join(dir, name));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The config file a failed load was reading, since the JSON, YAML and TOML parsers do not name it.
+ * Without a named file it is the one the working directory holds; with several, which one failed cannot be told.
+ */
+function configFileBehind(named: string | undefined, cwd: string, reason: string): string | undefined {
+  const candidates = named
+    ? [resolve(cwd, named)]
+    : [
+        ...filesStartingWith(cwd, `${CONFIG_NAME}.config.`),
+        ...filesStartingWith(join(cwd, '.config'), `${CONFIG_NAME}.`),
+      ];
+  return candidates.length === 1 && !reason.includes(basename(candidates[0])) ? candidates[0] : undefined;
+}
+
 /**
  * Loads the server configuration from a config file, the SAP Fiori tools store
  * and the SAP_* environment variables.
@@ -197,9 +222,11 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
       layers.push({ source, config: (layer.config ?? {}) as Record<string, unknown> });
     }
   } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const file = configFileBehind(options.configFile ?? env.MCP_ABAP_ADT_CONFIG, options.cwd ?? process.cwd(), reason);
     errors.push({
       scope: 'global',
-      message: `Could not read the configuration: ${error instanceof Error ? error.message : String(error)}`,
+      message: `Could not read the configuration${file ? ` in ${file}` : ''}: ${reason}`,
     });
     // Losing the file must not lose the command line and the environment too.
     rawConfig = overrides;

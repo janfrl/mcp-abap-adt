@@ -423,6 +423,28 @@ describe('config file', () => {
     expect([...config.systems.keys()].toSorted()).toEqual(['dev', 'prd']);
   });
 
+  it('refuses a file with a syntax error as a whole and names the file', async () => {
+    const path = join(workDir, 'mcp-abap-adt.config.jsonc');
+    // A missing comma: a rule behind it must not get lost without a word.
+    await writeFile(
+      path,
+      '{ "defaultSystem": "dev" "systems": { "dev": { "url": "https://dev.example.com" } } }',
+      'utf8',
+    );
+    const config = await load();
+
+    expect(config.systems.size).toBe(0);
+    expect(config.errors[0].message).toContain(`Could not read the configuration in ${path}: `);
+  });
+
+  it('names a broken file that was passed by path', async () => {
+    const path = join(homeDir, 'elsewhere.json');
+    await writeFile(path, '{ "systems": {', 'utf8');
+    const config = await load({}, path);
+
+    expect(config.errors[0].message).toContain(`Could not read the configuration in ${path}: `);
+  });
+
   it('keeps the healthy systems when one entry is malformed', async () => {
     await writeConfig({
       systems: {
