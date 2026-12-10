@@ -15,7 +15,7 @@ import { SERVER_VERSION } from './version.js';
 
 /**
  * Earlier versions read a .env file sitting next to the installed package.
- * c12 loads the one in the working directory; keep the old location working
+ * loadAppConfig loads the one in the working directory; keep the old location working
  * for source installs that already have it.
  */
 function loadPackageEnvFile(): void {

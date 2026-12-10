@@ -148,6 +148,52 @@ describe('environment fallback', () => {
   });
 });
 
+/** Writes a .env into the working directory. */
+async function writeDotenv(lines: Record<string, string>): Promise<void> {
+  const text = Object.entries(lines)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('\n');
+  await writeFile(join(workDir, '.env'), `${text}\n`, 'utf8');
+}
+
+describe('a .env file in the working directory', () => {
+  const NAMES = [...Object.keys(ENV_COMPLETE), 'SAP_DEFAULT_SYSTEM', 'MCP_ABAP_ADT_CONFIG'];
+
+  // A .env must not leak into the process environment the other tests run in.
+  afterEach(() => {
+    for (const name of NAMES) delete process.env[name];
+  });
+
+  it('builds the system of the SAP_* variables', async () => {
+    await writeDotenv(ENV_COMPLETE);
+
+    const config = await load({});
+
+    expect(config.errors).toEqual([]);
+    expect(config.systems.get('default')).toMatchObject({ url: ENV_COMPLETE.SAP_URL, client: '001' });
+  });
+
+  it('points the server at a config file through MCP_ABAP_ADT_CONFIG', async () => {
+    await writeFile(
+      join(homeDir, 'team.json'),
+      JSON.stringify({ systems: { dev: { url: 'https://dev.example.com' } } }),
+    );
+    await writeDotenv({ MCP_ABAP_ADT_CONFIG: join(homeDir, 'team.json').replaceAll('\\', '/') });
+
+    const config = await load({});
+
+    expect([...config.systems.keys()]).toEqual(['dev']);
+  });
+
+  it('loses to a variable that is already set', async () => {
+    await writeDotenv({ ...ENV_COMPLETE, SAP_CLIENT: '200' });
+
+    const config = await load({ SAP_CLIENT: '100' });
+
+    expect(config.systems.get('default')).toMatchObject({ client: '100' });
+  });
+});
+
 describe('allowSelfSigned from the environment', () => {
   it('is off by default, so certificates are verified', async () => {
     const config = await load(ENV_COMPLETE);

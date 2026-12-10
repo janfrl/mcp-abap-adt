@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { parseEnv } from 'node:util';
 
 import { loadConfig } from 'c12';
 import { defu } from 'defu';
@@ -125,6 +126,24 @@ function mergeOverride(base: ResolvedSystem, override: unknown): unknown {
 }
 
 /**
+ * Fills `env` from the .env file in `cwd`, leaving every variable that is
+ * already set alone. It has to run before anything reads the environment: the
+ * SAP_* variables and MCP_ABAP_ADT_CONFIG are read first, so a .env loaded on
+ * the way to the config file would arrive too late for them.
+ */
+function loadDotenv(cwd: string, env: NodeJS.ProcessEnv): void {
+  let text: string;
+  try {
+    text = readFileSync(join(cwd, '.env'), 'utf8');
+  } catch {
+    return; // absent, which is the normal case
+  }
+  for (const [name, value] of Object.entries(parseEnv(text))) {
+    if (env[name] === undefined) env[name] = value;
+  }
+}
+
+/**
  * Loads the server configuration from a config file, the SAP Fiori tools store
  * and the SAP_* environment variables.
  *
@@ -135,6 +154,7 @@ function mergeOverride(base: ResolvedSystem, override: unknown): unknown {
  */
 export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise<ResolvedAppConfig> {
   const env = options.env ?? process.env;
+  loadDotenv(options.cwd ?? process.cwd(), env);
   const errors: ConfigError[] = [];
   const sources: string[] = [];
   const systems = new Map<string, ResolvedSystem>();
@@ -159,7 +179,8 @@ export async function loadAppConfig(options: LoadAppConfigOptions = {}): Promise
       name: CONFIG_NAME,
       cwd: options.cwd,
       configFile: options.configFile ?? env.MCP_ABAP_ADT_CONFIG,
-      dotenv: true,
+      // Loaded above already, before the environment is read.
+      dotenv: false,
       // Also reads .mcp-abap-adtrc from the user's config directory, which is
       // the only way to configure the server once for several MCP clients: a
       // client spawns it with a filtered environment, so a machine-wide
