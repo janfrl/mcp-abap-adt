@@ -1,6 +1,6 @@
 ---
 seo:
-  title: mcp-abap-adt - read-only SAP ABAP access for MCP clients
+  title: mcp-abap-adt - SAP ABAP access for MCP clients
   description: An MCP server that lets Claude and other MCP clients read from SAP ABAP systems through ADT, across several systems, with credentials in the OS keychain and rules for what a model may read.
 ---
 
@@ -27,11 +27,11 @@ ui:
   color: neutral
   icon: i-lucide-shield-check
   size: sm
-  to: /operations/security#read-only-by-design
+  to: /operations/security#what-the-tools-change
   trailing-icon: i-lucide-arrow-right
   variant: outline
   ---
-  Read-only by design
+  Bound by your SAP authorizations
   :::
 
 #title
@@ -148,7 +148,7 @@ Sources, dictionary, data and checks from every system you name, with the passwo
 
           :::::::u-page-feature
           ---
-          description: Table contents and read-only ABAP SQL
+          description: Table contents and ABAP SQL queries
           icon: i-lucide-database
           title: Data
           ---
