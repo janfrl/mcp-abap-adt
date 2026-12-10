@@ -4,7 +4,7 @@ import { Agent, Headers as UndiciHeaders, fetch as undiciFetch } from 'undici';
 import { defaultCredentialProviders, resolveCredentials } from '../auth/resolve.js';
 import type { CredentialProvider, ResolvedCredentials } from '../auth/types.js';
 import type { SystemConfig } from '../config/schema.js';
-import { logDebug, logWarn } from '../lib/log.js';
+import { debugEnabled, logDebug, logWarn } from '../lib/log.js';
 import { ensureSystemTrustStore } from '../lib/trustStore.js';
 import {
   AdtHttpError,
@@ -287,7 +287,7 @@ export class SapConnection {
    * a caller sent, none of which belongs in a log.
    */
   #trace(method: string, path: string, started: number, outcome: number | string): void {
-    if (!process.env.MCP_ABAP_ADT_DEBUG) return;
+    if (!debugEnabled()) return;
     logDebug(`${this.name} ${method} ${path} -> ${outcome} in ${Math.round(performance.now() - started)}ms`);
   }
 

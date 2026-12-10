@@ -40,6 +40,11 @@ export function logWarn(message: string): void {
  * notification for every single ADT request.
  */
 export function logDebug(message: string): void {
-  const verbose = Boolean(process.env.MCP_ABAP_ADT_DEBUG);
-  if (verbose) emit('debug', message, true);
+  if (debugEnabled()) emit('debug', message, true);
+}
+
+/** Whether MCP_ABAP_ADT_DEBUG asks for tracing: `0`, `false`, `off`, `no` and an empty value mean off. */
+export function debugEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.MCP_ABAP_ADT_DEBUG?.trim().toLowerCase();
+  return value !== undefined && !['', '0', 'false', 'off', 'no'].includes(value);
 }

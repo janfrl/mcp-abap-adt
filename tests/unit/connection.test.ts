@@ -237,6 +237,15 @@ describe('expired sessions', () => {
     expect(output).not.toContain('secret');
   });
 
+  it.each(['0', 'false', 'OFF', ''])('stays quiet when MCP_ABAP_ADT_DEBUG is %j', async (value) => {
+    const stderr = captureStderr();
+    vi.stubEnv('MCP_ABAP_ADT_DEBUG', value);
+    const { connection } = connect(() => ({ body: 'ok' }));
+    await connection.request('/sap/bc/adt/x');
+
+    expect(stderr.join('')).toBe('');
+  });
+
   it('drops the dead session and retries once', async () => {
     const { connection, calls } = connect((_call, index) => {
       if (index === 0) return { body: 'first', setCookie: ['SAP_SESSIONID_T02_910=alive; Path=/; HttpOnly'] };
