@@ -539,6 +539,25 @@ describe('GetWhereUsed', () => {
     expect(textOf(result)).not.toContain('ZFG');
   });
 
+  /**
+   * The prefix of a namespace is the system's choice, and some releases write it in lower case.
+   * Read by its fixed spelling, such an answer went back as raw XML, uncut.
+   */
+  it('reads an answer whose namespace prefix is spelt differently', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetWhereUsed(c, { object_type: 'class', object_name: 'ZCL_FOO' }),
+      () => ({ body: twoReferences.replaceAll('usageReferences:', 'usagereferences:') }),
+    );
+
+    expect(textOf(result)).toBe(
+      [
+        '2 usages:',
+        'PROG/P ZCALLER1 (ZPKG1) [used]: /sap/bc/adt/programs/programs/ZCALLER1',
+        'PROG/P ZCALLER2 (ZPKG2) [used]: /sap/bc/adt/programs/programs/ZCALLER2',
+      ].join('\n'),
+    );
+  });
+
   /** A hit inside a method carries its type in the URI fragment, not on adtObject. */
   it('recovers the type of a method hit from the uri fragment', async () => {
     const methodHit =

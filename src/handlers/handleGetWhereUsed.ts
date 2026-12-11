@@ -16,12 +16,24 @@ const OBJECT_URI: Record<UsageObjectType, (name: string) => string> = {
   cds_view: (name) => `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name.toUpperCase())}`,
 };
 
-function attr(node: any, ...names: string[]): string {
-  const attrs = node?._attributes ?? {};
-  for (const name of names) {
-    if (typeof attrs[name] === 'string') return attrs[name];
-  }
-  return '';
+/** Whether a qualified name has this local name, under any namespace prefix or none. */
+function hasLocalName(qualified: string, localName: string): boolean {
+  return qualified === localName || qualified.endsWith(`:${localName}`);
+}
+
+/**
+ * The child element, or among attributes the attribute, with this local name.
+ * The prefix of a namespace is the system's choice: one release writes usageReferences, another usagereferences.
+ */
+function child(node: any, localName: string): any {
+  if (!node || typeof node !== 'object') return undefined;
+  const key = Object.keys(node).find((name) => hasLocalName(name, localName));
+  return key === undefined ? undefined : node[key];
+}
+
+function attr(node: any, localName: string): string {
+  const value = child(node?._attributes, localName);
+  return typeof value === 'string' ? value : '';
 }
 
 interface UsageReference {
@@ -64,33 +76,33 @@ function parseUsageReferences(xml: string): UsageResult | undefined {
     return undefined;
   }
 
-  const result = parsed?.['usageReferences:usageReferenceResult'];
+  const result = child(parsed, 'usageReferenceResult');
   if (!result) return undefined;
 
-  const nodes = asArray(result['usageReferences:referencedObjects']?.['usageReferences:referencedObject']);
+  const nodes = asArray(child(child(result, 'referencedObjects'), 'referencedObject'));
   const references: UsageReference[] = [];
   let omitted = 0;
 
   for (const node of nodes) {
-    const usageInformation = attr(node, 'usageInformation', 'usageReferences:usageInformation');
+    const usageInformation = attr(node, 'usageInformation');
     if (!usageInformation) {
       omitted += 1;
       continue;
     }
 
-    const adtObject = node?.['usageReferences:adtObject'];
-    const packageRef = adtObject?.['adtcore:packageRef'];
-    const uri = attr(node, 'uri', 'usageReferences:uri', 'adtcore:uri');
+    const adtObject = child(node, 'adtObject');
+    const packageRef = child(adtObject, 'packageRef');
+    const uri = attr(node, 'uri');
     references.push({
       uri,
       usageInformation,
       // A hit inside a method has no type on its adtObject; ADT puts it in the
       // URI fragment instead (`#type=CLAS%2FOM;name=...`). Without this, every
       // such usage reads as type "?".
-      type: attr(adtObject, 'adtcore:type') || uriFragmentFields(uri).type || '',
-      name: attr(adtObject, 'adtcore:name'),
-      description: attr(adtObject, 'adtcore:description'),
-      packageName: attr(packageRef, 'adtcore:name'),
+      type: attr(adtObject, 'type') || uriFragmentFields(uri).type || '',
+      name: attr(adtObject, 'name'),
+      description: attr(adtObject, 'description'),
+      packageName: attr(packageRef, 'name'),
     });
   }
 
