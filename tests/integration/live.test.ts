@@ -193,11 +193,18 @@ describe.skipIf(!runLive)('live ADT integration', { timeout: 120_000 }, () => {
   // IF_T100_MESSAGE is implemented across the system, so a real answer must
   // be non-empty - the one thing a unit test against a fake response cannot
   // check, and exactly the endpoint-shape assumption this test exists to pin down.
-  it('finds usages of a widely implemented standard interface', async () => {
-    const result = await handleGetWhereUsed(connection, { object_type: 'interface', object_name: 'IF_T100_MESSAGE' });
+  // On a large system SAP answers with tens of megabytes and takes from twenty
+  // seconds to over a minute, hence the time of its own. The header is asserted
+  // because an answer the parser does not recognise goes back as raw XML.
+  it('finds usages of a widely implemented standard interface', { timeout: 240_000 }, async () => {
+    const result = await handleGetWhereUsed(connection, {
+      object_type: 'interface',
+      object_name: 'IF_T100_MESSAGE',
+      timeoutMs: 180_000,
+    });
     console.log('\n=== GetWhereUsed ===\n' + result.content[0].text);
     expectTextResult(result);
-    expect(result.content[0].text).not.toBe('No usages found.');
+    expect(result.content[0].text).toMatch(/^\d+ usages/);
   });
 
   /**
