@@ -8,8 +8,7 @@
         {
           "name": "program_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP program"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -21,8 +20,7 @@
         {
           "name": "class_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP class"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -34,8 +32,7 @@
         {
           "name": "function_group",
           "type": "string",
-          "required": true,
-          "description": "Name of the function group"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -47,14 +44,12 @@
         {
           "name": "function_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the function module"
+          "required": true
         },
         {
           "name": "function_group",
           "type": "string",
-          "required": true,
-          "description": "Name of the function group"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -66,8 +61,7 @@
         {
           "name": "structure_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP structure"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -79,21 +73,19 @@
         {
           "name": "table_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP table"
+          "required": true
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetTableContents",
-      "description": "Retrieve the rows of an ABAP table as CSV, with every column the rules for the system allow. Prefer ExecuteQuery when only some columns or rows are needed.",
+      "description": "Retrieve the rows of an ABAP table as CSV. Prefer ExecuteQuery when only some columns or rows are needed.",
       "arguments": [
         {
           "name": "table_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP table"
+          "required": true
         },
         {
           "name": "max_rows",
@@ -101,8 +93,7 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 5000,
-          "description": "Maximum number of rows to retrieve"
+          "maximum": 5000
         },
         {
           "name": "timeoutMs",
@@ -110,20 +101,20 @@
           "required": false,
           "minimum": 1000,
           "maximum": 600000,
-          "description": "Time budget for this call in milliseconds. Defaults to at least 60000. Raise it for large tables."
+          "description": "Time limit in ms. Default 60000 or more."
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "ExecuteQuery",
-      "description": "Run one ABAP SQL SELECT and return the rows as CSV. Nothing but a SELECT runs. Use this rather than GetTableContents whenever only some columns or rows are needed: projecting and filtering keeps the answer small. Aggregates such as COUNT(*) work too. Dialect notes: ABAP SQL, exactly one SELECT statement, no trailing semicolon, ASCENDING/DESCENDING instead of ASC/DESC, and no LIMIT clause - use maxRows instead.",
+      "description": "Run one ABAP SQL SELECT and return the rows as CSV; aggregates work. ABAP SQL: no semicolon, no LIMIT (use maxRows), ASCENDING/DESCENDING.",
       "arguments": [
         {
           "name": "query",
           "type": "string",
           "required": true,
-          "description": "The SELECT statement, for example: SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"
+          "description": "e.g. SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"
         },
         {
           "name": "maxRows",
@@ -131,8 +122,7 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 5000,
-          "description": "Maximum number of rows to return"
+          "maximum": 5000
         },
         {
           "name": "timeoutMs",
@@ -140,14 +130,14 @@
           "required": false,
           "minimum": 1000,
           "maximum": 600000,
-          "description": "Time budget for this call in milliseconds. Defaults to at least 60000, since queries run longer than metadata reads. Raise it for heavy joins or LIKE scans."
+          "description": "Time limit in ms. Default 60000 or more."
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetSystemInfo",
-      "description": "Retrieve the release of the SAP system and its installed software component versions (CVERS). Use it to check ABAP/SAP version compatibility before generating code.",
+      "description": "Retrieve the SAP release and the installed software components. Check it before writing version-dependent code.",
       "arguments": [],
       "leavesTrace": false
     },
@@ -158,8 +148,7 @@
         {
           "name": "package_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP package"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -171,8 +160,7 @@
         {
           "name": "type_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the domain or data element"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -184,21 +172,20 @@
         {
           "name": "include_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP include"
+          "required": true
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "SearchObject",
-      "description": "Find ABAP objects by name, with the quick search of ADT.",
+      "description": "Find ABAP objects by name.",
       "arguments": [
         {
           "name": "query",
           "type": "string",
           "required": true,
-          "description": "Search query string (use * wildcard for partial match)"
+          "description": "Name pattern; * is a wildcard"
         },
         {
           "name": "maxResults",
@@ -206,8 +193,7 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 1000,
-          "description": "Maximum number of results to return"
+          "maximum": 1000
         }
       ],
       "leavesTrace": false
@@ -219,8 +205,7 @@
         {
           "name": "transaction_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP transaction"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -233,7 +218,7 @@
           "name": "cds_view_name",
           "type": "string",
           "required": true,
-          "description": "Name of the CDS view (DDL source name, e.g. I_CURRENCY)"
+          "description": "DDL source name, e.g. I_CURRENCY"
         }
       ],
       "leavesTrace": false
@@ -245,8 +230,7 @@
         {
           "name": "interface_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP interface"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -258,8 +242,7 @@
         {
           "name": "behavior_definition_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the RAP behavior definition (e.g. I_MY_ENTITY)"
+          "required": true
         }
       ],
       "leavesTrace": false
@@ -271,15 +254,14 @@
         {
           "name": "service_definition_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the RAP service definition (e.g. Z_MY_SERVICE)"
+          "required": true
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "CheckSyntax",
-      "description": "Return the syntax messages for ABAP source text you supply, without saving or activating it. What is checked is `source`, never what the system currently stores, and nothing is saved or activated. The named object only lends context, and it does not have to exist: SAP checks the supplied text either way. So this validates brand-new code just as well as an edit to an existing object - there is no need to find a real target object first.",
+      "description": "Check ABAP source text you supply for syntax errors. Nothing is saved or activated. The named object only lends context and need not exist, so new code can be checked too.",
       "arguments": [
         {
           "name": "object_type",
@@ -289,27 +271,25 @@
             "program",
             "class",
             "interface"
-          ],
-          "description": "Kind of the ABAP object source belongs to"
+          ]
         },
         {
           "name": "object_name",
           "type": "string",
           "required": true,
-          "description": "Name to check the source as. It need not exist - an existing object lends its context (its type, includes and class hierarchy), an invented name still gets the text checked. Nothing is written to it either way."
+          "description": "Name to check the source as"
         },
         {
           "name": "source",
           "type": "string",
-          "required": true,
-          "description": "The ABAP source text to check (may differ from what is currently active)"
+          "required": true
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetWhereUsed",
-      "description": "Retrieve the where-used list of an ABAP object. It is the list Eclipse ADT's Ctrl+Shift+H shows. Use it before changing or removing an object to see what depends on it.",
+      "description": "Retrieve the where-used list of an ABAP object: what depends on it.",
       "arguments": [
         {
           "name": "object_type",
@@ -321,14 +301,12 @@
             "interface",
             "table",
             "cds_view"
-          ],
-          "description": "Kind of the object"
+          ]
         },
         {
           "name": "object_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP object to find usages of"
+          "required": true
         },
         {
           "name": "max_results",
@@ -337,7 +315,7 @@
           "default": 100,
           "minimum": 1,
           "maximum": 1000,
-          "description": "Maximum number of usages to list. The real total is always reported, even when cut."
+          "description": "The total is reported even when the list is cut"
         },
         {
           "name": "timeoutMs",
@@ -345,14 +323,14 @@
           "required": false,
           "minimum": 1000,
           "maximum": 600000,
-          "description": "Time budget for this call in milliseconds. Defaults to the system timeout. Raise it for widely used objects."
+          "description": "Time limit in ms. Raise it for widely used objects."
         }
       ],
       "leavesTrace": false
     },
     {
       "name": "GetAtcFindings",
-      "description": "Retrieve the ABAP Test Cockpit (ATC) findings for one repository object. They show the quality rules a system actually enforces, which a syntax check does not reveal. It checks the object as stored in the system, never source text you supply (CheckSyntax does that), so a proposed change is covered only once it has been applied; findings carry a priority where 1 is the most severe. Note what this does on the server, since ADT offers no read-only way to run a check: the call creates an ATC worklist, a result container owned by the calling user that stays valid for ten days and is then removed by ATC housekeeping. No repository object, Customizing entry or business data is changed, and nothing is locked, activated or transported.",
+      "description": "Run the ABAP Test Cockpit (ATC) on one object as the system stores it and return the findings; priority 1 is the most severe. Leaves an ATC worklist on the system, which ATC removes after ten days. Nothing else is changed.",
       "arguments": [
         {
           "name": "object_type",
@@ -365,20 +343,18 @@
             "function_group",
             "table",
             "cds_view"
-          ],
-          "description": "Kind of the object to check"
+          ]
         },
         {
           "name": "object_name",
           "type": "string",
-          "required": true,
-          "description": "Name of the ABAP object to retrieve ATC findings for"
+          "required": true
         },
         {
           "name": "check_variant",
           "type": "string",
           "required": false,
-          "description": "Name of the ATC check variant to run. Defaults to the variant configured for the system (systemCheckVariant in the ATC customizing), which is what ADT itself uses. A variant this system does not offer is rejected with the names it does offer, rather than run: SAP would answer such a request by silently substituting its own default, and the findings would read as if they came from the variant that was asked for."
+          "description": "ATC check variant; the one configured for the system when omitted"
         },
         {
           "name": "max_findings",
@@ -386,8 +362,7 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 1000,
-          "description": "Maximum number of findings ATC should report (maximumVerdicts)"
+          "maximum": 1000
         },
         {
           "name": "timeoutMs",
@@ -395,14 +370,14 @@
           "required": false,
           "minimum": 1000,
           "maximum": 600000,
-          "description": "Time budget for this call in milliseconds. Defaults to the system timeout. Raise it for large objects or heavy variants."
+          "description": "Time limit in ms. Raise it for large objects."
         }
       ],
       "leavesTrace": true
     },
     {
       "name": "ListSystems",
-      "description": "List the configured SAP systems, the default and any configuration problems. Each system comes with its restrictions: role, blocked, disabled tools, allowed and denied tables with their exceptions, hidden and allowed fields, row limit and ATC variants. Returns no credentials.",
+      "description": "List the configured SAP systems with what each restricts (tools, tables, fields, rows, ATC variants) and any configuration problems.",
       "arguments": [],
       "leavesTrace": false
     }

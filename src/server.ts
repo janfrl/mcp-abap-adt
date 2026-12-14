@@ -59,21 +59,12 @@ const MAX_USAGE_LIMIT = 1000;
 
 /** Mixed into every ADT tool so a call can pick which system to talk to. */
 const systemArgument = {
-  system: z
-    .string()
-    .optional()
-    .describe('Name of a configured SAP system (see ListSystems). Uses the default system when omitted.'),
+  system: z.string().optional().describe('SAP system; the default one when omitted'),
 };
 
 /** For the tools that can legitimately run for minutes. */
 function timeoutArgument(defaultNote: string) {
-  return z
-    .number()
-    .int()
-    .min(1000)
-    .max(600_000)
-    .optional()
-    .describe(`Time budget for this call in milliseconds. ${defaultNote}`);
+  return z.number().int().min(1000).max(600_000).optional().describe(`Time limit in ms. ${defaultNote}`);
 }
 
 /** What the checks before a call decided about how it may run. */
@@ -125,137 +116,111 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   defineTool(
     'GetProgram',
     'Retrieve the source code of an ABAP program.',
-    { program_name: z.string().describe('Name of the ABAP program') },
+    { program_name: z.string() },
     handleGetProgram,
   ),
-  defineTool(
-    'GetClass',
-    'Retrieve the source code of an ABAP class.',
-    { class_name: z.string().describe('Name of the ABAP class') },
-    handleGetClass,
-  ),
+  defineTool('GetClass', 'Retrieve the source code of an ABAP class.', { class_name: z.string() }, handleGetClass),
   defineTool(
     'GetFunctionGroup',
     'Retrieve the source code of an ABAP function group.',
-    { function_group: z.string().describe('Name of the function group') },
+    { function_group: z.string() },
     handleGetFunctionGroup,
   ),
   defineTool(
     'GetFunction',
     'Retrieve the source code of an ABAP function module.',
     {
-      function_name: z.string().describe('Name of the function module'),
-      function_group: z.string().describe('Name of the function group'),
+      function_name: z.string(),
+      function_group: z.string(),
     },
     handleGetFunction,
   ),
   defineTool(
     'GetStructure',
     'Retrieve the definition of an ABAP Dictionary structure.',
-    { structure_name: z.string().describe('Name of the ABAP structure') },
+    { structure_name: z.string() },
     handleGetStructure,
   ),
   defineTool(
     'GetTable',
     'Retrieve the definition of an ABAP Dictionary table: its fields and keys.',
-    { table_name: z.string().describe('Name of the ABAP table') },
+    { table_name: z.string() },
     handleGetTable,
   ),
   defineTool(
     'GetTableContents',
-    'Retrieve the rows of an ABAP table as CSV, with every column the rules for the system allow. ' +
-      'Prefer ExecuteQuery when only some columns or rows are needed.',
+    'Retrieve the rows of an ABAP table as CSV. Prefer ExecuteQuery when only some columns or rows are needed.',
     {
-      table_name: z.string().describe('Name of the ABAP table'),
-      max_rows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100).describe('Maximum number of rows to retrieve'),
-      timeoutMs: timeoutArgument('Defaults to at least 60000. Raise it for large tables.'),
+      table_name: z.string(),
+      max_rows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100),
+      timeoutMs: timeoutArgument('Default 60000 or more.'),
     },
     handleGetTableContents,
   ),
   defineTool(
     'ExecuteQuery',
-    'Run one ABAP SQL SELECT and return the rows as CSV. ' +
-      'Nothing but a SELECT runs. Use this rather than GetTableContents whenever only some columns or rows are needed: ' +
-      'projecting and filtering keeps the answer small. Aggregates such as COUNT(*) work too. ' +
-      'Dialect notes: ABAP SQL, exactly one SELECT statement, no trailing semicolon, ' +
-      'ASCENDING/DESCENDING instead of ASC/DESC, and no LIMIT clause - use maxRows instead.',
+    'Run one ABAP SQL SELECT and return the rows as CSV; aggregates work. ' +
+      'ABAP SQL: no semicolon, no LIMIT (use maxRows), ASCENDING/DESCENDING.',
     {
-      query: z
-        .string()
-        .describe("The SELECT statement, for example: SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"),
-      maxRows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100).describe('Maximum number of rows to return'),
-      timeoutMs: timeoutArgument(
-        'Defaults to at least 60000, since queries run longer than metadata reads. ' +
-          'Raise it for heavy joins or LIKE scans.',
-      ),
+      query: z.string().describe("e.g. SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"),
+      maxRows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100),
+      timeoutMs: timeoutArgument('Default 60000 or more.'),
     },
     handleExecuteQuery,
   ),
   defineTool(
     'GetSystemInfo',
-    'Retrieve the release of the SAP system and its installed software component versions (CVERS). ' +
-      'Use it to check ABAP/SAP version compatibility before generating code.',
+    'Retrieve the SAP release and the installed software components. Check it before writing version-dependent code.',
     {},
     handleGetSystemInfo,
   ),
-  defineTool(
-    'GetPackage',
-    'Retrieve the objects in an ABAP package.',
-    { package_name: z.string().describe('Name of the ABAP package') },
-    handleGetPackage,
-  ),
+  defineTool('GetPackage', 'Retrieve the objects in an ABAP package.', { package_name: z.string() }, handleGetPackage),
   defineTool(
     'GetTypeInfo',
     'Retrieve an ABAP domain or, where no domain has the name, a data element.',
-    { type_name: z.string().describe('Name of the domain or data element') },
+    { type_name: z.string() },
     handleGetTypeInfo,
   ),
   defineTool(
     'GetInclude',
     'Retrieve the source code of an ABAP include.',
-    { include_name: z.string().describe('Name of the ABAP include') },
+    { include_name: z.string() },
     handleGetInclude,
   ),
   defineTool(
     'SearchObject',
-    'Find ABAP objects by name, with the quick search of ADT.',
+    'Find ABAP objects by name.',
     {
-      query: z.string().describe('Search query string (use * wildcard for partial match)'),
-      maxResults: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_USAGE_LIMIT)
-        .default(100)
-        .describe('Maximum number of results to return'),
+      query: z.string().describe('Name pattern; * is a wildcard'),
+      maxResults: z.number().int().min(1).max(MAX_USAGE_LIMIT).default(100),
     },
     handleSearchObject,
   ),
   defineTool(
     'GetTransaction',
     'Retrieve the properties of an ABAP transaction.',
-    { transaction_name: z.string().describe('Name of the ABAP transaction') },
+    { transaction_name: z.string() },
     handleGetTransaction,
   ),
   defineTool(
     'GetCDSView',
     'Retrieve the DDL source of a CDS view.',
     {
-      cds_view_name: z.string().describe('Name of the CDS view (DDL source name, e.g. I_CURRENCY)'),
+      cds_view_name: z.string().describe('DDL source name, e.g. I_CURRENCY'),
     },
     handleGetCDSView,
   ),
   defineTool(
     'GetInterface',
     'Retrieve the source code of an ABAP interface.',
-    { interface_name: z.string().describe('Name of the ABAP interface') },
+    { interface_name: z.string() },
     handleGetInterface,
   ),
   defineTool(
     'GetBehaviorDefinition',
     'Retrieve the source code of a RAP behavior definition (BDEF). Needs about NW 7.54 or S/4HANA.',
     {
-      behavior_definition_name: z.string().describe('Name of the RAP behavior definition (e.g. I_MY_ENTITY)'),
+      behavior_definition_name: z.string(),
     },
     handleGetBehaviorDefinition,
   ),
@@ -263,81 +228,51 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     'GetServiceDefinition',
     'Retrieve the source code of a RAP service definition (SRVD). Needs about NW 7.54 or S/4HANA.',
     {
-      service_definition_name: z.string().describe('Name of the RAP service definition (e.g. Z_MY_SERVICE)'),
+      service_definition_name: z.string(),
     },
     handleGetServiceDefinition,
   ),
   defineTool(
     'CheckSyntax',
-    'Return the syntax messages for ABAP source text you supply, without saving or activating it. ' +
-      'What is checked is `source`, never what the system currently stores, and nothing is saved or activated. The named object only ' +
-      'lends context, and it does not have to exist: SAP checks the supplied text either way. So this ' +
-      'validates brand-new code just as well as an edit to an existing object - there is no need to find ' +
-      'a real target object first.',
+    'Check ABAP source text you supply for syntax errors. Nothing is saved or activated. ' +
+      'The named object only lends context and need not exist, so new code can be checked too.',
     {
-      object_type: z.enum(['program', 'class', 'interface']).describe('Kind of the ABAP object source belongs to'),
-      object_name: z
-        .string()
-        .describe(
-          'Name to check the source as. It need not exist - an existing object lends its context (its ' +
-            'type, includes and class hierarchy), an invented name still gets the text checked. Nothing ' +
-            'is written to it either way.',
-        ),
-      source: z.string().describe('The ABAP source text to check (may differ from what is currently active)'),
+      object_type: z.enum(['program', 'class', 'interface']),
+      object_name: z.string().describe('Name to check the source as'),
+      source: z.string(),
     },
     handleCheckSyntax,
   ),
   defineTool(
     'GetWhereUsed',
-    "Retrieve the where-used list of an ABAP object. It is the list Eclipse ADT's " +
-      'Ctrl+Shift+H shows. Use it before changing or removing an object to see what depends on it.',
+    'Retrieve the where-used list of an ABAP object: what depends on it.',
     {
-      object_type: z.enum(['program', 'class', 'interface', 'table', 'cds_view']).describe('Kind of the object'),
-      object_name: z.string().describe('Name of the ABAP object to find usages of'),
+      object_type: z.enum(['program', 'class', 'interface', 'table', 'cds_view']),
+      object_name: z.string(),
       max_results: z
         .number()
         .int()
         .min(1)
         .max(MAX_USAGE_LIMIT)
         .default(100)
-        .describe('Maximum number of usages to list. The real total is always reported, even when cut.'),
-      timeoutMs: timeoutArgument('Defaults to the system timeout. Raise it for widely used objects.'),
+        .describe('The total is reported even when the list is cut'),
+      timeoutMs: timeoutArgument('Raise it for widely used objects.'),
     },
     handleGetWhereUsed,
   ),
   defineTool(
     'GetAtcFindings',
-    'Retrieve the ABAP Test Cockpit (ATC) findings for one repository object. They show the quality ' +
-      'rules a system actually enforces, which a syntax check does not reveal. It checks the object as stored in the ' +
-      'system, never source text you supply (CheckSyntax does that), so a proposed change is covered only ' +
-      'once it has been applied; findings carry a priority where 1 is the most ' +
-      'severe. Note what this does on the server, since ADT offers no read-only way to run a check: the ' +
-      'call creates an ATC worklist, a result container owned by the calling user that stays valid for ten ' +
-      'days and is then removed by ATC housekeeping. No repository object, Customizing entry or business ' +
-      'data is changed, and nothing is locked, activated or transported.',
+    'Run the ABAP Test Cockpit (ATC) on one object as the system stores it and return the findings; priority 1 is the most severe. ' +
+      'Leaves an ATC worklist on the system, which ATC removes after ten days. Nothing else is changed.',
     {
-      object_type: z
-        .enum(['program', 'class', 'interface', 'function_group', 'table', 'cds_view'])
-        .describe('Kind of the object to check'),
-      object_name: z.string().describe('Name of the ABAP object to retrieve ATC findings for'),
+      object_type: z.enum(['program', 'class', 'interface', 'function_group', 'table', 'cds_view']),
+      object_name: z.string(),
       check_variant: z
         .string()
         .optional()
-        .describe(
-          'Name of the ATC check variant to run. Defaults to the variant configured for the system ' +
-            '(systemCheckVariant in the ATC customizing), which is what ADT itself uses. A variant this ' +
-            'system does not offer is rejected with the names it does offer, rather than run: SAP would ' +
-            'answer such a request by silently substituting its own default, and the findings would read ' +
-            'as if they came from the variant that was asked for.',
-        ),
-      max_findings: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_FINDING_LIMIT)
-        .default(100)
-        .describe('Maximum number of findings ATC should report (maximumVerdicts)'),
-      timeoutMs: timeoutArgument('Defaults to the system timeout. Raise it for large objects or heavy variants.'),
+        .describe('ATC check variant; the one configured for the system when omitted'),
+      max_findings: z.number().int().min(1).max(MAX_FINDING_LIMIT).default(100),
+      timeoutMs: timeoutArgument('Raise it for large objects.'),
     },
     handleGetAtcFindings,
     { leavesTrace: true },
@@ -404,6 +339,17 @@ function isOffered(registry: ConnectionRegistry, tool: string): boolean {
   return names.length === 0 || names.some((name) => !toolRefusal(registry.rulesFor(name), tool, name));
 }
 
+/** Systems named here cost a client one line; without it a model lists them first whenever a task names one. */
+const NAMED_SYSTEMS = 20;
+
+/** Told to the client once, when it connects: which systems there are, so that no call is needed to learn their names. */
+function systemsNote(registry: ConnectionRegistry): string | undefined {
+  const names = registry.systemNames;
+  if (names.length === 0 || names.length > NAMED_SYSTEMS) return undefined;
+  const list = names.map((name) => (name === registry.defaultSystem ? `${name} (default)` : name)).join(', ');
+  return `SAP systems: ${list}. ListSystems shows what each one restricts.`;
+}
+
 export interface ServerDeps {
   audit?: AuditLog;
 }
@@ -411,7 +357,10 @@ export interface ServerDeps {
 export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}): McpServer {
   // Declaring the logging capability makes the SDK answer logging/setLevel on
   // its own and drop anything below the level the client asked for.
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { capabilities: { logging: {} } });
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { capabilities: { logging: {} }, instructions: systemsNote(registry) },
+  );
 
   // Diagnostics reach the client through the protocol, where a user can
   // actually see them, instead of only a log file they have to go find.
@@ -476,9 +425,7 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
     'ListSystems',
     {
       description:
-        'List the configured SAP systems, the default and any configuration problems. ' +
-        'Each system comes with its restrictions: role, blocked, disabled tools, allowed and denied tables with ' +
-        'their exceptions, hidden and allowed fields, row limit and ATC variants. Returns no credentials.',
+        'List the configured SAP systems with what each restricts (tools, tables, fields, rows, ATC variants) and any configuration problems.',
       inputSchema: {},
       annotations: READ_ONLY_ANNOTATIONS,
     },
