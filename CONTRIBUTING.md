@@ -68,6 +68,14 @@ Publishing happens manually from the maintainer's machine with npm 2FA - deliber
 
 changelogen bumps only package.json. `server.json`, the MCP registry manifest, carries the version twice; scripts/release.mjs syncs it into the same release commit and re-points the tag, because it went stale for several releases while this was left to hand.
 
+A release can open with a hand-written part, laid out like the release notes of Nuxt: a line saying what kind of release it is, then `### 👀 Highlights`, `### ⚠️ Heads-up` for changes in behaviour, `### ✅ Upgrading`, and `### 👉 Changelog` as the last line, under which the generated lists follow. Write it into `RELEASE_NOTES.md` in the repository root and commit it before the release. scripts/release.mjs puts its text right under the heading of the new section of `CHANGELOG.md` and removes the file in the release commit. Without the file, the section holds the generated lists alone. A heading in the notes must not contain a version number, since changelogen would take it for the start of another release; the script refuses such a file before it changes anything.
+
+The GitHub release takes the same text from that section, after the tag is pushed:
+
+```bash
+pnpm exec changelogen gh release   # needs a GitHub token in GITHUB_TOKEN; without one it opens a prefilled page in the browser
+```
+
 The `changelog.types` map in `package.json` hides `test`, `style` and `ci` commits: they cannot change anything for someone installing the package, so they do not belong in its changelog. Breaking changes are collected into their own section regardless of type, from either a `!` marker or a `BREAKING CHANGE:` footer.
 
 Two dependencies are deliberately held back, so a routine "everything to latest" pass does not undo them. `@types/node` tracks the oldest supported Node (the `engines` floor of 22.19) rather than the newest that exists: typing against a newer major would let the compiler accept APIs that are missing at runtime on that floor. `c12` is pinned to one exact 4.0 release candidate rather than a range: its 4.x line is still a prerelease, so the next candidate arrives as a deliberate update.
