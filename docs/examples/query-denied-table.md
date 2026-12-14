@@ -14,5 +14,5 @@ requests:
 ```
 
 ```text [Result, isError: true]
-Error: VBAK may not be read on system "qas": team file "sap-systems" denies tables of delivery class A.
+Error: VBAK may not be read on system "qas": team file "sap-systems" denies tables of delivery class A; excepted from its deny rules: ZI_CUSTOMER_COUNTRY.
 ```

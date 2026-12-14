@@ -185,6 +185,22 @@ function namesOnly(selectors: TableSelector[]): boolean {
   return selectors.every((selector) => selector.kind === 'name');
 }
 
+/** How many exceptions a refusal names. */
+const NAMED_EXCEPTIONS = 10;
+
+/**
+ * What a source lets through its own deny lists, for the refusal.
+ * A model told so reads that instead, without first asking what the rules are.
+ */
+function exceptionsOf(rules: EffectiveRules, source: RuleSource): string {
+  const names = rules.tables.except
+    .filter((list) => list.source === source)
+    .flatMap((list) => list.selectors.map(formatSelector));
+  if (names.length === 0) return '';
+  const more = names.length > NAMED_EXCEPTIONS ? ' and others' : '';
+  return `; excepted from its deny rules: ${names.slice(0, NAMED_EXCEPTIONS).join(', ')}${more}`;
+}
+
 function onlyAllows(list: TableList): string {
   return `${describeSource(list.source)} only allows ${list.selectors.map(formatSelector).join(', ') || 'nothing'}`;
 }
@@ -278,10 +294,13 @@ export async function checkRead(
     for (const [index, list] of denying.entries()) {
       const hit = denied[index];
       const by = describeSource(list.source);
+      const through = exceptionsOf(rules, list.source);
       if (hit?.selector.kind === 'name')
-        throw new Refusal(behind ? `${behind}, which ${by} denies` : `${by} denies it`);
+        throw new Refusal(`${behind ? `${behind}, which ${by} denies` : `${by} denies it`}${through}`);
       if (hit) {
-        throw new Refusal(`${behind ? `${behind}, and ` : ''}${by} denies ${DENIED[hit.selector.kind]} ${hit.value}`);
+        throw new Refusal(
+          `${behind ? `${behind}, and ` : ''}${by} denies ${DENIED[hit.selector.kind]} ${hit.value}${through}`,
+        );
       }
     }
     // A package that cannot be told must not pass a list that goes by package.

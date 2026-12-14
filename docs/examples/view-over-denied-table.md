@@ -19,5 +19,5 @@ requests:
 ```
 
 ```text [Result, isError: true]
-Error: ZI_SALESORDER may not be read on system "qas": it reads VBAK (ZI_SALESORDER -> VBAK), and team file "sap-systems" denies tables of delivery class A.
+Error: ZI_SALESORDER may not be read on system "qas": it reads VBAK (ZI_SALESORDER -> VBAK), and team file "sap-systems" denies tables of delivery class A; excepted from its deny rules: ZI_CUSTOMER_COUNTRY.
 ```

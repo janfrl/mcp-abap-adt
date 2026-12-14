@@ -22,7 +22,7 @@ requests:
 ```ansi
 $ mcp-abap-adt policy explain qas ZI_SALESORDER
 ZI_SALESORDER on qas: may not be read
-  ZI_SALESORDER may not be read on system "qas": it reads VBAK (ZI_SALESORDER -> VBAK), and team file "sap-systems" denies tables of delivery class A.
+  ZI_SALESORDER may not be read on system "qas": it reads VBAK (ZI_SALESORDER -> VBAK), and team file "sap-systems" denies tables of delivery class A; excepted from its deny rules: ZI_CUSTOMER_COUNTRY.
 
 What it reads:
   ZI_SALESORDER  CDS entity, package ZSALES

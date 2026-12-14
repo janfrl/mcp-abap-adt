@@ -15,5 +15,5 @@ requests:
 ```
 
 ```text [Result, isError: true]
-Error: USR02 may not be read on system "qas": team file "sap-systems" denies it.
+Error: USR02 may not be read on system "qas": team file "sap-systems" denies it; excepted from its deny rules: ZI_CUSTOMER_COUNTRY.
 ```

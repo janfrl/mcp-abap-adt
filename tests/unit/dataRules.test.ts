@@ -788,7 +788,7 @@ describe('policy explain', () => {
     expect(code).toBe(1);
     expect(out).toContain('ZV_CUSTOMER on dev: may not be read');
     expect(out).toContain(
-      'it reads KNA1 (ZV_CUSTOMER -> KNA1), and the configuration denies tables of delivery class A.',
+      'it reads KNA1 (ZV_CUSTOMER -> KNA1), and the configuration denies tables of delivery class A; excepted from its deny rules: ZI_COUNTRY.',
     );
     expect(out).toContain('  ZV_CUSTOMER  view, package ZOTHER\n');
     expect(out).toContain(
