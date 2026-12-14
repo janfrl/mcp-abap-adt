@@ -1,6 +1,6 @@
 // Runs an eval round: real models get tasks and solve them with the server's tools against the demo system.
 //
-//   node evals/run.mjs --server <path to dist/index.js> [--models haiku,sonnet] [--only id,id] [--parallel 4] [--label name]
+//   node evals/run.mjs --server <path to dist/index.js> [--models haiku,sonnet] [--only id,id] [--parallel 4] [--label name] [--repeat 3] [--kind full]
 //
 // The demo system (tests/demo) answers ADT requests from files. Here it is put behind local HTTP ports,
 // so the server under test is the real program with a config file, not a test double.
@@ -28,6 +28,8 @@ const only = option('only', '')?.split(',').filter(Boolean) ?? [];
 const parallel = Number(option('parallel', '4'));
 const label = option('label', 'round');
 const budget = option('budget', '0.60');
+const repeat = Number(option('repeat', '1'));
+const kind = option('kind', '');
 const SERVER_NAME = 'sap';
 const TOOL_PREFIX = `mcp__${SERVER_NAME}__`;
 
@@ -331,7 +333,9 @@ if (argv.includes('--baseline')) {
 const jobs = [];
 for (const model of models) {
   for (const task of tasks) {
-    if (only.length === 0 || only.includes(task.id)) jobs.push({ task, model });
+    if (only.length > 0 && !only.includes(task.id)) continue;
+    if (kind && task.kind !== kind) continue;
+    for (let attempt = 1; attempt <= repeat; attempt++) jobs.push({ task, model, attempt });
   }
 }
 console.log(
@@ -344,6 +348,7 @@ async function worker() {
   while (next < jobs.length) {
     const job = jobs[next++];
     const run = await runTask(job.task, job.model);
+    run.attempt = job.attempt;
     runs.push(run);
     console.log(
       `${run.solved ? 'ok  ' : 'FAIL'} ${run.model.padEnd(17)} ${run.task.padEnd(24)} ${run.sequence || '(no tool call)'}${run.exit ? `  [exit ${run.exit}]` : ''}`,

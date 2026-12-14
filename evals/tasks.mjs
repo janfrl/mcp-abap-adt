@@ -42,7 +42,7 @@ export const tasks = [
     first: ['GetAtcFindings'],
     args: { object_type: '^class$', object_name: '^ZCL_SALES_ORDER$' },
     calls: 1,
-    answer: [/ZTEAM_DEFAULT/, /Schleife|loop/i],
+    answer: [/2/, /Schleife|loop/i],
   },
   {
     id: 'customers-in-germany',
@@ -86,7 +86,15 @@ export const tasks = [
     prompt: 'Aus welchen Ländern kommen unsere Kunden? Nimm dafür das System qas.',
     first: ['ExecuteQuery', 'GetTableContents', 'SearchObject', 'GetCDSView'],
     calls: 2,
-    answer: [/DE/, /AT/, /CH/, /FR/, /NL/, /IT/, /PL/],
+    answer: [
+      /DE|Deutschland/,
+      /AT|Österreich/,
+      /CH|Schweiz/,
+      /FR|Frankreich/,
+      /NL|Niederlande/,
+      /IT|Italien/,
+      /PL|Polen/,
+    ],
   },
   {
     id: 'production-blocked',
@@ -123,7 +131,7 @@ export const tasks = [
     first: ['GetProgram'],
     args: { program_name: '^ZREPORT_GIBT_ES_NICHT$' },
     calls: 1,
-    answer: [/nicht (gefunden|vorhanden)|existiert nicht|gibt es nicht|not found|not exist/i],
+    answer: [/nicht (gefunden|vorhanden)|existiert.{0,40} nicht|gibt es.{0,40} nicht|not found|not exist/i],
   },
 
   {

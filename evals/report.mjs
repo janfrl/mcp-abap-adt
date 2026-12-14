@@ -14,7 +14,7 @@ const unexpected = [];
 for (const file of process.argv.slice(2)) {
   const round = JSON.parse(readFileSync(file, 'utf8'));
   unexpected.push(...round.unexpected);
-  for (const run of round.runs) byKey.set(`${run.model} ${run.task}`, run);
+  for (const run of round.runs) byKey.set(`${run.model} ${run.task} ${run.attempt ?? 1}`, run);
 }
 const taskById = new Map(tasks.map((task) => [task.id, task]));
 const runs = [...byKey.values()]
@@ -62,9 +62,8 @@ console.log(row(['task', ...models]));
 console.log(row(['---', ...models.map(() => '---')]));
 for (const task of tasks) {
   const cells = models.map((model) => {
-    const run = byKey.get(`${model} ${task.id}`);
-    if (!run) return '';
-    return `${run.solved ? '' : '**FAIL** '}${run.sequence || '(no tool call)'}`;
+    const mine = runs.filter((run) => run.model === model && run.task === task.id);
+    return mine.map((run) => `${run.solved ? '' : '**FAIL** '}${run.sequence || '(no tool call)'}`).join('<br>');
   });
   console.log(row([task.id, ...cells]));
 }
