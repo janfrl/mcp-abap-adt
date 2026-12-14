@@ -1,0 +1,24 @@
+{
+  "columns": [
+    { "name": "MANDT", "description": "Client", "key": true },
+    { "name": "KUNNR", "description": "Customer Number", "key": true },
+    { "name": "LAND1", "description": "Country/Region Key" },
+    { "name": "NAME1", "description": "Name 1" },
+    { "name": "ORT01", "description": "City" },
+    { "name": "STCEG", "description": "VAT Registration Number" }
+  ],
+  "rows": [
+    ["100", "0000100001", "DE", "Musterhandel Nord GmbH", "Hamburg", "DE999000101"],
+    ["100", "0000100002", "DE", "Beispiel Logistik AG", "München", "DE999000102"],
+    ["100", "0000100003", "AT", "Demo Maschinenbau GmbH", "Linz", "ATU99900103"],
+    ["100", "0000100004", "CH", "Muster Feinmechanik AG", "Zürich", ""],
+    ["100", "0000100005", "DE", "Beispiel Elektro KG", "Bremen", "DE999000105"],
+    ["100", "0000100006", "FR", "Exemple Lumière SARL", "Lyon", "FR99999000106"],
+    ["100", "0000100007", "NL", "Voorbeeld Bouw B.V.", "Utrecht", "NL999000107B01"],
+    ["100", "0000100008", "DE", "Muster Chemie GmbH", "Köln", "DE999000108"],
+    ["100", "0000100009", "IT", "Esempio Officina S.r.l.", "Torino", "IT99900000109"],
+    ["100", "0000100010", "DE", "Beispiel Möbel GmbH", "Leipzig", "DE999000110"],
+    ["100", "0000100011", "PL", "Przykład Transport Sp. z o.o.", "Gdańsk", "PL9990000111"],
+    ["100", "0000100012", "DE", "Demo Software GmbH", "Berlin", "DE999000112"]
+  ]
+}

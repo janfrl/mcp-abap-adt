@@ -1,0 +1,8 @@
+{
+  "columns": ["TABNAME", "TABCLASS", "CONTFLAG", "VIEWREF", "AS4LOCAL"],
+  "rows": [
+    ["KNA1", "TRANSP", "A", "", "A"],
+    ["VBAK", "TRANSP", "A", "", "A"],
+    ["USR02", "TRANSP", "L", "", "A"]
+  ]
+}

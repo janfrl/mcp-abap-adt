@@ -1,0 +1,10 @@
+{
+  "columns": ["PGMID", "OBJECT", "OBJ_NAME", "DEVCLASS"],
+  "rows": [
+    ["R3TR", "TABL", "KNA1", "VS"],
+    ["R3TR", "TABL", "VBAK", "VA"],
+    ["R3TR", "TABL", "USR02", "SUSR"],
+    ["R3TR", "DDLS", "ZI_SALESORDER", "ZSALES"],
+    ["R3TR", "DDLS", "ZI_CUSTOMER_COUNTRY", "ZSALES"]
+  ]
+}

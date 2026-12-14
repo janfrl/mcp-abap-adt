@@ -1,0 +1,7 @@
+{
+  "columns": ["OBJECTNAME", "DDLNAME", "STATE"],
+  "rows": [
+    ["ZI_SALESORDER", "ZI_SALESORDER", "A"],
+    ["ZI_CUSTOMER_COUNTRY", "ZI_CUSTOMER_COUNTRY", "A"]
+  ]
+}

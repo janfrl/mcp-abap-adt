@@ -1,0 +1,8 @@
+{
+  "columns": ["FCTR_ID", "PS_POSID", "AS4LOCAL"],
+  "rows": [
+    ["DEMO000001", "SD-MD-CM", "A"],
+    ["DEMO000002", "SD-SLS", "A"],
+    ["DEMO000003", "BC-SEC-USR", "A"]
+  ]
+}

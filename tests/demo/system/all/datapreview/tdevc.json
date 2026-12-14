@@ -1,0 +1,9 @@
+{
+  "columns": ["DEVCLASS", "COMPONENT"],
+  "rows": [
+    ["VS", "DEMO000001"],
+    ["VA", "DEMO000002"],
+    ["SUSR", "DEMO000003"],
+    ["ZSALES", ""]
+  ]
+}

@@ -26,6 +26,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --dir tests/integration",
+    "examples": "vitest run tests/unit/examples.test.ts -u",
     "start": "node ./dist/index.js",
     "dev": "pnpm run inspect",
     "prepublishOnly": "pnpm run check",

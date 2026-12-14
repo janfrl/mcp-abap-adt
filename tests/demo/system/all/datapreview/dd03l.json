@@ -1,0 +1,18 @@
+{
+  "columns": ["TABNAME", "FIELDNAME", "ROLLNAME", "POSITION", "AS4LOCAL"],
+  "rows": [
+    ["KNA1", "MANDT", "MANDT", "0001", "A"],
+    ["KNA1", "KUNNR", "KUNNR", "0002", "A"],
+    ["KNA1", "LAND1", "LAND1_GP", "0003", "A"],
+    ["KNA1", "NAME1", "NAME1_GP", "0004", "A"],
+    ["KNA1", "ORT01", "ORT01_GP", "0005", "A"],
+    ["KNA1", "STCEG", "STCEG", "0006", "A"],
+    ["VBAK", "MANDT", "MANDT", "0001", "A"],
+    ["VBAK", "VBELN", "VBELN_VA", "0002", "A"],
+    ["VBAK", "ERDAT", "ERDAT", "0003", "A"],
+    ["VBAK", "AUART", "AUART", "0004", "A"],
+    ["VBAK", "NETWR", "NETWR_AK", "0005", "A"],
+    ["VBAK", "WAERK", "WAERK", "0006", "A"],
+    ["VBAK", "KUNNR", "KUNAG", "0007", "A"]
+  ]
+}
