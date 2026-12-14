@@ -37,7 +37,22 @@ The pages live in `docs/content` as Markdown for the site, which can use its com
 
 The table of tools on the tools page is generated: `tests/unit/docs.test.ts` writes `docs/app/data/tools.json` from the tools the server offers, and fails when the file no longer matches them. After changing a tool, `pnpm test -u` writes it again. The same test file compares the settings and command line references and the Node.js version in the docs with the code, so a change there fails the tests until the page follows.
 
-`docs/` is also a [Docus](https://docus.dev) site built from the same files; `docs/nuxt.config.ts` turns the relative links into the site's routes. It is a project of its own with its own lockfile, so installing the server never installs Nuxt, nothing of it is part of the npm package, and `pnpm run check` reads its pages without building it.
+### Examples
+
+What the pages show of the server's answers and of the terminal output is generated too. `tests/demo/generate.ts` runs the commands and the tools against a demo landscape of three systems, with the rules, the configuration loader and the audit log that ship. Only what a machine and a network would supply is stood in for: the SAP systems, the OS keychain, the terminal, the home directory and the clock. `tests/unit/examples.test.ts` compares the result with the files in `docs/examples` and with `docs/app/data/examples.json`, and fails with the difference when a file no longer matches. So a change in an answer or in the wording of a command shows up as a diff of those files:
+
+```bash
+pnpm run examples   # write the examples again, then commit them with the change
+```
+
+- **The demo landscape** is `tests/demo/system`: the team file `sap-systems.jsonc`, and what the systems answer as one file per ADT resource, under `all` or under the name of one system. Tables under `datapreview` are JSON, and a small SELECT reader in `tests/demo/sql.ts` answers the queries of the tools and of the rules from them. All of it is invented; nothing in it comes from a real system.
+- **The scenarios** are `tests/demo/scenarios.ts`: the commands and the tool calls, in the order they run. A new one needs an entry there and, where a system is asked something new, a file with the answer. A request the landscape has no answer to fails the test.
+- **A page shows an example** by a link to its file, alone on a line: `[Example: the rules in effect](../../examples/policy.md)`. GitHub renders the link, and the site puts the code blocks of the file in its place when it is built; `#2` after the file name takes the second block only. Not every example is on a page: all of them are the record of what the server does.
+- **The landing page** takes the tool calls in its chat and the lines of its audit log from `docs/app/data/examples.json`; `index.md` names the examples and picks the lines.
+
+The dev server of the site reads the examples when it starts, so start it again after writing them.
+
+`docs/` is also a [Docus](https://docus.dev) site built from the same files; `docs/nuxt.config.ts` turns the relative links into the site's routes and puts the examples into the pages. It is a project of its own with its own lockfile, so installing the server never installs Nuxt, nothing of it is part of the npm package, and `pnpm run check` reads its pages without building it.
 
 ```bash
 pnpm run docs         # install what the site needs, then the dev server at http://localhost:3000
@@ -46,7 +61,7 @@ pnpm run docs:build   # the production build, as a host runs it
 
 Both run from the repository root. Inside `docs/` the scripts are `dev`, `build` and `generate`, the last one for a fully static site in `docs/.output/public`.
 
-The landing page is `docs/content/index.md`, the one page that only the site renders. It is built from Nuxt UI's page components, and the pictures on it that are not code blocks are the components in `docs/app/components/content`, which take their text from that file. Every card links to the page that covers its subject, so a claim made there has to hold on that page. Of the other components in `docs/app/components`, three replace parts of the Docus layout: the links to the sections in the middle of the header, the search button on its right and the left side of the footer. `StateBadge` is the badge for an allowed or refused call that the landing page shows.
+The landing page is `docs/content/index.md`, the one page that only the site renders. It is built from Nuxt UI's page components, and the pictures on it that are not code blocks are the components in `docs/app/components/content`, which take their text from that file, and the calls and log lines they show from the [examples](#examples). Every card links to the page that covers its subject, so a claim made there has to hold on that page. Of the other components in `docs/app/components`, three replace parts of the Docus layout: the links to the sections in the middle of the header, the search button on its right and the left side of the footer. `StateBadge` is the badge for an allowed or refused call that the landing page shows.
 
 The site is not published anywhere yet. Once it is, set `NUXT_SITE_URL` for the build: the sitemap and the social images carry that address, and without it they carry the local one.
 

@@ -1,24 +1,40 @@
 <script setup lang="ts">
-// The exchange next to the landing page's headline: a question, the tool calls
-// it leads to and the answer. An illustration; the examples live in index.md.
-// All of them are laid out in one grid cell and only one is shown, so the card
-// is as tall as the tallest and switching never moves the page.
+// The exchange next to the landing page's headline: a question, the tool calls it leads to and the answer.
+// Question and answer are an illustration and live in index.md.
+// The calls are real: data/examples.json holds what the server did with them against the demo landscape, written by tests/unit/examples.test.ts, so a call shown as refused is one the rules refused.
+// All examples are laid out in one grid cell and only one is shown, so the card is as tall as the tallest and switching never moves the page.
+import generated from '../../data/examples.json'
+
 interface Call {
   tool: string
+  system?: string
   subject?: string
-  /** The rules refused the call. */
-  refused?: boolean
+  decision?: string
 }
 
-interface Example {
-  /** The short name on the button that selects it. */
-  label: string
-  question: string
-  calls: Call[]
-  answer: string
-}
+const props = defineProps<{
+  examples: {
+    /** The short name on the button that selects it. */
+    label: string
+    question: string
+    /** The generated examples whose calls the question leads to, by name. */
+    from: string[]
+    answer: string
+  }[]
+}>()
 
-defineProps<{ examples: Example[] }>()
+const shown = computed(() => props.examples.map(example => ({
+  ...example,
+  calls: example.from.flatMap((name) => {
+    const calls: Call[] | undefined = (generated.calls as Record<string, Call[]>)[name]
+    if (!calls) throw new Error(`The landing page shows the calls of "${name}", which data/examples.json does not hold.`)
+    return calls.map(call => ({
+      tool: call.tool,
+      subject: [call.system, call.subject].filter(Boolean).join(' · '),
+      refused: call.decision === 'refused',
+    }))
+  }),
+})))
 
 const active = ref(0)
 // The entrance plays for an example the visitor picked, not for the one the page loads with.
@@ -52,7 +68,7 @@ function pick(index: number) {
 
       <div class="grid grid-cols-1 p-4 sm:p-6">
         <div
-          v-for="(example, index) in examples"
+          v-for="(example, index) in shown"
           :key="example.label"
           class="col-start-1 row-start-1 flex min-w-0 flex-col gap-4"
           :class="index === active ? { 'hero-chat-picked': picked } : 'invisible'"
@@ -119,7 +135,7 @@ function pick(index: number) {
       >
         <span class="me-1 text-sm text-muted">Try</span>
         <UButton
-          v-for="(example, index) in examples"
+          v-for="(example, index) in shown"
           :key="example.label"
           :label="example.label"
           :aria-pressed="index === active"

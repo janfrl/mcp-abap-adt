@@ -75,14 +75,16 @@ export default defineAppConfig({
     prose: {
       codeIcon: {
         jsonc: 'i-vscode-icons-file-type-json',
+        jsonl: 'i-vscode-icons-file-type-json',
       },
       // What one reads from takes --sheet-bg, app.css: white on the grey page of the
       // light mode, the muted tone on the dark page.
       // The head of a block with a file name is the head of a panel, app.css: a
       // tint over the white sheet in light mode, the tone of the page in dark mode.
+      // Terminal output (ansi) and a log of one entry per line (jsonl) keep their lines whole and scroll sideways: a table that wraps cannot be read.
       pre: {
         slots: {
-          base: 'bg-(--sheet-bg)',
+          base: 'bg-(--sheet-bg) [&.language-ansi]:whitespace-pre [&.language-jsonl]:whitespace-pre',
           header: 'bg-(--panel-head-bg)',
         },
       },

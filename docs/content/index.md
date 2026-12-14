@@ -69,26 +69,15 @@ An MCP server for ABAP Development Tools. Claude and other MCP clients read sour
   examples:
     - label: Where-used
       question: "Where is ZCL_SALES_ORDER used on QAS, and what does ATC say about it?"
-      calls:
-        - tool: GetWhereUsed
-          subject: qas · ZCL_SALES_ORDER
-        - tool: GetAtcFindings
-          subject: qas · ZCL_SALES_ORDER
+      from: [where-used, atc-findings]
       answer: "Two classes and one program use it. ATC reports two findings of priority 2, both in CREATE_ORDER: a database read inside a loop and a missing authority check."
     - label: Two systems
       question: "Is ZCL_PRICING the same on DEV and QAS?"
-      calls:
-        - tool: GetClass
-          subject: dev · ZCL_PRICING
-        - tool: GetClass
-          subject: qas · ZCL_PRICING
+      from: [source-two-systems]
       answer: "No. DEV has a new method ROUND_NET, which CALCULATE calls before it returns. QAS still has the version without rounding."
     - label: Denied table
       question: "Show me ten rows of the user table USR02 on QAS."
-      calls:
-        - tool: GetTableContents
-          subject: qas · USR02
-          refused: true
+      from: [table-denied-by-name]
       answer: "I cannot read that table. The rules for QAS deny every table named USR*, so the server refused the call."
   ---
   :::
@@ -280,25 +269,9 @@ What it takes before you point a model at more than a sandbox.
     to: /configuration/rules#the-audit-log
     ---
       :::::div{.landing-visual}
-        ::::::landing-panel
+        ::::::audit-panel
         ---
-        rows:
-          - title: GetClass
-            mono: true
-            detail: 09:12:41 · dev
-            state: allowed
-          - title: GetTableContents
-            mono: true
-            detail: 09:12:44 · qas
-            state: refused
-          - title: ExecuteQuery
-            mono: true
-            detail: 09:13:02 · qas
-            state: allowed
-          - title: GetAtcFindings
-            mono: true
-            detail: 09:13:27 · dev
-            state: allowed
+        lines: [1, 7, 10, 13]
         ---
         ::::::
       :::::
