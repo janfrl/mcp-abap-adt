@@ -8,15 +8,15 @@ import { dataPreviewXml, runSelect, UnknownStatement, type DemoTable } from './s
 /**
  * The demo landscape: three invented SAP systems that answer ADT requests from the files under `system/`.
  *
- * An answer that is the same whatever is asked is a file, and its path is the path of the request below
- * `/sap/bc/adt`, in lower case: `system/dev/oo/classes/zcl_pricing/source/main.abap` answers
- * `GET /sap/bc/adt/oo/classes/ZCL_PRICING/source/main` on dev. A file under `system/all` answers on every system.
- * An answer that depends on the request is built from data: the data preview runs the statement it is sent
- * against the tables in `datapreview/`, the dictionary tables among them, and the list of check variants is
- * filtered by the pattern asked for.
+ * An answer that is the same whatever is asked is a file, and its path is the path of the request below `/sap/bc/adt`, in lower case.
+ * So `system/dev/oo/classes/zcl_pricing/source/main.abap` answers `GET /sap/bc/adt/oo/classes/ZCL_PRICING/source/main` on dev.
+ * A file under `system/all` answers on every system.
+ * An answer that depends on the request is built from data.
+ * The data preview runs the statement it is sent against the tables in `datapreview/`, the dictionary tables among them.
+ * The list of check variants is filtered by the pattern asked for.
  *
- * Nothing here is taken from a real system. Table names such as KNA1 are SAP's, so that an example reads at a
- * glance; their fields are a handful, and every row is invented.
+ * Nothing here is taken from a real system.
+ * Table names such as KNA1 are SAP's, so that an example reads at a glance; their fields are a handful, and every row is invented.
  */
 const ROOT = fileURLToPath(new URL('./system/', import.meta.url));
 
@@ -32,7 +32,10 @@ export interface DemoLandscape {
   down: Set<string>;
   /** The requests the systems got since this was last called, one line each. */
   takeRequests(): string[];
-  /** What a system was asked and has no answer to. A run that leaves anything here has to fail. */
+  /**
+   * What a system was asked and has no answer to.
+   * A run that leaves anything here has to fail.
+   */
   unexpected: string[];
 }
 

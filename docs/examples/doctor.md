@@ -13,7 +13,7 @@ requests:
   - "prd  GET /sap/bc/adt/discovery  200"
 ---
 
-```text
+```ansi
 $ mcp-abap-adt doctor --login
 system  url                            client  origin     credentials  reachability  login
 ------  -----------------------------  ------  ---------  -----------  ------------  -----

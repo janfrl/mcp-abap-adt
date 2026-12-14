@@ -1,12 +1,6 @@
 ---
 title: "A table with hidden fields and a row limit"
 kind: "tool"
-calls:
-  - tool: "GetTableContents"
-    system: "dev"
-    subject: "KNA1"
-    decision: "allowed"
-    isError: false
 requests:
   - "dev  GET /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  x-csrf-token: fetch"
   - "dev  POST /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  SELECT tabname, tabclass, contflag, viewref FROM dd02l WHERE tabname IN ('KNA1') AND as4local = 'A'"

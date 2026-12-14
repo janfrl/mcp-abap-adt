@@ -27,8 +27,7 @@ function literals(list: string): string[] {
 
 /**
  * Runs one SELECT against the demo tables.
- * It knows what the server sends and the examples ask: a column list or `*`, one table,
- * conditions joined by AND that compare a column with a literal or an IN list, and ORDER BY one column.
+ * It knows what the server sends and the examples ask: a column list or `*`, one table, conditions joined by AND that compare a column with a literal or an IN list, and ORDER BY one column.
  * Anything else is an UnknownStatement.
  */
 export function runSelect(sql: string, tableNamed: (name: string) => DemoTable | undefined): SelectResult {
@@ -87,8 +86,7 @@ function escapeXml(text: string): string {
 }
 
 /**
- * The answer of the ADT data preview, in the column-oriented shape real systems return:
- * the total, the statement as SAP ran it, the database time, and per column its metadata and values.
+ * The answer of the ADT data preview, in the column-oriented shape real systems return: the total, the statement as SAP ran it, the database time, and per column its metadata and values.
  */
 export function dataPreviewXml(result: SelectResult, sql: string, rowNumber: number): string {
   const shown = result.rows.slice(0, rowNumber);

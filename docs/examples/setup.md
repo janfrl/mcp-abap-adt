@@ -6,7 +6,7 @@ commands:
     exitCode: 0
 ---
 
-```text
+```ansi
 $ mcp-abap-adt setup --from https://raw.githubusercontent.com/your-org/sap-mcp-setup/main/sap-systems.jsonc
 Wrote team file "sap-systems" to ~/.mcp-abap-adt/sources/sap-systems.json.
   systems from:        https://raw.githubusercontent.com/your-org/sap-mcp-setup/main/sap-systems.jsonc

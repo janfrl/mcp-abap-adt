@@ -11,8 +11,11 @@
     "roles": {
       // Test data, but names and VAT numbers stay out of every answer.
       "development": { "fields": { "hide": ["KNA1-NAME1", "element:STCEG"] } },
-      // A copy of production: no master and transaction data, except through a reviewed view.
-      "qa": { "tables": { "deny": ["class:A", "USR*"], "except": ["ZI_CUSTOMER_COUNTRY"] } },
+      // A copy of production: no master and transaction data,
+      // except through a reviewed view.
+      "qa": {
+        "tables": { "deny": ["class:A", "USR*"], "except": ["ZI_CUSTOMER_COUNTRY"] }
+      },
       "production": { "blocked": true }
     },
     "blockUnlistedSystems": true,

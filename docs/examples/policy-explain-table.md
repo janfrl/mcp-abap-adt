@@ -13,7 +13,7 @@ requests:
   - "dev  POST /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  SELECT fctr_id, ps_posid FROM df14l WHERE fctr_id IN ('DEMO000001') AND as4local = 'A'"
 ---
 
-```text
+```ansi
 $ mcp-abap-adt policy explain dev KNA1
 KNA1 on dev: may be read
   left out of KNA1: NAME1, STCEG

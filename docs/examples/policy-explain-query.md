@@ -13,7 +13,7 @@ requests:
   - "dev  POST /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  SELECT fctr_id, ps_posid FROM df14l WHERE fctr_id IN ('DEMO000001') AND as4local = 'A'"
 ---
 
-```text
+```ansi
 $ mcp-abap-adt policy explain dev "SELECT kunnr, name1 FROM kna1"
 This query on dev: may not be read
   This query may not run on system "dev": it uses NAME1, which the rules hide. Leave it out.

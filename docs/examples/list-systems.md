@@ -1,16 +1,13 @@
 ---
 title: "The systems and their restrictions"
 kind: "tool"
-calls:
-  - tool: "ListSystems"
-    isError: false
 ---
 
 ```json [ListSystems]
 {}
 ```
 
-```text [Result]
+```json [Result]
 {
   "defaultSystem": "dev",
   "systems": [

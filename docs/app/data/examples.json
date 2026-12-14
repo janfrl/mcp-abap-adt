@@ -1,0 +1,210 @@
+{
+  "calls": {
+    "list-systems": [
+      {
+        "tool": "ListSystems"
+      }
+    ],
+    "source-two-systems": [
+      {
+        "tool": "GetClass",
+        "system": "dev",
+        "subject": "ZCL_PRICING",
+        "decision": "allowed"
+      },
+      {
+        "tool": "GetClass",
+        "system": "qas",
+        "subject": "ZCL_PRICING",
+        "decision": "allowed"
+      }
+    ],
+    "table-hidden-fields": [
+      {
+        "tool": "GetTableContents",
+        "system": "dev",
+        "subject": "KNA1",
+        "decision": "allowed"
+      }
+    ],
+    "query-allowed": [
+      {
+        "tool": "ExecuteQuery",
+        "system": "dev",
+        "subject": "KNA1",
+        "decision": "allowed"
+      }
+    ],
+    "query-hidden-field": [
+      {
+        "tool": "ExecuteQuery",
+        "system": "dev",
+        "subject": "KNA1",
+        "decision": "refused"
+      }
+    ],
+    "query-denied-table": [
+      {
+        "tool": "ExecuteQuery",
+        "system": "qas",
+        "subject": "VBAK",
+        "decision": "refused"
+      }
+    ],
+    "view-over-denied-table": [
+      {
+        "tool": "GetTableContents",
+        "system": "qas",
+        "subject": "ZI_SALESORDER",
+        "decision": "refused"
+      }
+    ],
+    "view-excepted": [
+      {
+        "tool": "GetTableContents",
+        "system": "qas",
+        "subject": "ZI_CUSTOMER_COUNTRY",
+        "decision": "allowed"
+      }
+    ],
+    "table-denied-by-name": [
+      {
+        "tool": "GetTableContents",
+        "system": "qas",
+        "subject": "USR02",
+        "decision": "refused"
+      }
+    ],
+    "where-used": [
+      {
+        "tool": "GetWhereUsed",
+        "system": "qas",
+        "subject": "ZCL_SALES_ORDER",
+        "decision": "allowed"
+      }
+    ],
+    "atc-findings": [
+      {
+        "tool": "GetAtcFindings",
+        "system": "qas",
+        "subject": "ZCL_SALES_ORDER",
+        "decision": "allowed"
+      }
+    ],
+    "atc-variant-not-offered": [
+      {
+        "tool": "GetAtcFindings",
+        "system": "dev",
+        "subject": "ZCL_SALES_ORDER",
+        "decision": "allowed"
+      }
+    ],
+    "production-blocked": [
+      {
+        "tool": "GetProgram",
+        "system": "prd",
+        "subject": "ZSALES_ORDER_REPORT",
+        "decision": "refused"
+      }
+    ],
+    "errors": [
+      {
+        "tool": "GetClass",
+        "system": "tst",
+        "subject": "ZCL_PRICING"
+      },
+      {
+        "tool": "GetClass",
+        "system": "dev",
+        "subject": "ZCL_NO_SUCH_CLASS",
+        "decision": "allowed"
+      }
+    ]
+  },
+  "audit": [
+    {
+      "time": "2026-10-05T09:12:41.000Z",
+      "tool": "GetClass",
+      "system": "dev",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:12:43.837Z",
+      "tool": "GetClass",
+      "system": "qas",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:12:46.674Z",
+      "tool": "GetTableContents",
+      "system": "dev",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:12:49.511Z",
+      "tool": "ExecuteQuery",
+      "system": "dev",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:12:52.348Z",
+      "tool": "ExecuteQuery",
+      "system": "dev",
+      "decision": "refused"
+    },
+    {
+      "time": "2026-10-05T09:12:55.185Z",
+      "tool": "ExecuteQuery",
+      "system": "qas",
+      "decision": "refused"
+    },
+    {
+      "time": "2026-10-05T09:12:58.022Z",
+      "tool": "GetTableContents",
+      "system": "qas",
+      "decision": "refused"
+    },
+    {
+      "time": "2026-10-05T09:13:00.859Z",
+      "tool": "GetTableContents",
+      "system": "qas",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:13:03.696Z",
+      "tool": "GetTableContents",
+      "system": "qas",
+      "decision": "refused"
+    },
+    {
+      "time": "2026-10-05T09:13:06.533Z",
+      "tool": "GetWhereUsed",
+      "system": "qas",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:13:09.370Z",
+      "tool": "GetAtcFindings",
+      "system": "qas",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:13:12.207Z",
+      "tool": "GetAtcFindings",
+      "system": "dev",
+      "decision": "allowed"
+    },
+    {
+      "time": "2026-10-05T09:13:15.044Z",
+      "tool": "GetProgram",
+      "system": "prd",
+      "decision": "refused"
+    },
+    {
+      "time": "2026-10-05T09:13:17.881Z",
+      "tool": "GetClass",
+      "system": "dev",
+      "decision": "allowed"
+    }
+  ]
+}

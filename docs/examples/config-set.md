@@ -6,7 +6,7 @@ commands:
     exitCode: 0
 ---
 
-```text
+```ansi
 $ mcp-abap-adt config rules.maxRows 10
 rules.maxRows = 10 (in ~/.mcp-abap-adtrc). Restart your MCP clients to pick it up.
 ```

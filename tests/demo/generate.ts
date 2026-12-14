@@ -25,16 +25,42 @@ import { DEMO_PASSWORD, DEMO_USER, memoryKeychain } from './keychain.js';
 import { COMMANDS, SETUP, TOOLS, type CliExample, type ToolCall, type ToolExample } from './scenarios.js';
 
 /**
- * Produces the examples the documentation shows, by running the code of this repository against the demo
- * landscape: the commands as a terminal runs them, the tools as an MCP client calls them, with the rules, the
- * configuration loader and the audit log that ship. Only what a machine and a network would supply is stood in
- * for: the SAP systems, the OS keychain, the terminal, the home directory and the clock.
+ * Produces the examples the documentation shows, by running the code of this repository against the demo landscape.
+ * The commands run as a terminal runs them and the tools as an MCP client calls them, with the rules, the configuration loader and the audit log that ship.
+ * Only what a machine and a network would supply is stood in for: the SAP systems, the OS keychain, the terminal, the home directory and the clock.
  *
  * The result is one Markdown file per example, which tests/unit/examples.test.ts compares with docs/examples.
  * So a change in what the server answers, or in what a command prints, shows up as a diff of those files.
+ * The pages of the site take the code blocks of a file as they are, see docs/nuxt.config.ts.
+ * What the components of the landing page show comes from the summary, docs/app/data/examples.json.
  */
 
-/** When the examples happen. A fixed time keeps the files the same on every run. */
+/** One tool call as the landing page shows it. */
+export interface CallSummary {
+  tool: string;
+  system?: string;
+  /** What the call is about: the tables of a read, or else the object it names. */
+  subject?: string;
+  /** Missing for a call that is in no log: it named no system, or one the configuration does not know. */
+  decision?: 'allowed' | 'refused';
+}
+
+export interface Examples {
+  /** The Markdown files of docs/examples, by file name. */
+  files: Map<string, string>;
+  /** The content of docs/app/data/examples.json. */
+  summary: {
+    /** The calls of every tool example, by its name. */
+    calls: Record<string, CallSummary[]>;
+    /** The audit log all of them left, without the reasons. */
+    audit: Array<{ time: string; tool: string; system?: string; decision: string }>;
+  };
+}
+
+/**
+ * When the examples happen.
+ * A fixed time keeps the files the same on every run.
+ */
 const START = new Date('2026-10-05T09:12:00.000Z');
 
 interface Example {
@@ -48,7 +74,10 @@ function scalar(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Front matter as YAML. Every scalar is written the JSON way, which YAML reads as it is. */
+/**
+ * Front matter as YAML.
+ * Every scalar is written the JSON way, which YAML reads as it is.
+ */
 function yaml(value: unknown, indent = ''): string {
   if (Array.isArray(value)) {
     return value
@@ -81,10 +110,24 @@ function render(example: Example): string {
   return `---\n${yaml(example.meta)}---\n\n${blocks.join('\n')}`;
 }
 
-/** Terminal output is shown as text; once it carries colour, the highlighter of the site reads the escape codes. */
-function terminalLanguage(text: string): string {
-  return text.includes('\u001B[') ? 'ansi' : 'text';
+/** An answer that is JSON is shown as JSON, like the one of ListSystems; every other answer is text. */
+function answerLanguage(text: string): string {
+  // An object or a list: a bare number or word is valid JSON too, and is text all the same.
+  if (!/^\s*[{[]/u.test(text)) return 'text';
+  try {
+    JSON.parse(text);
+    return 'json';
+  } catch {
+    return 'text';
+  }
 }
+
+/**
+ * The language of terminal output.
+ * The highlighter of the site reads the escape codes in it, so colours a command prints are shown as colours.
+ * The site keeps the lines of such a block whole, since a table that wraps cannot be read.
+ */
+const TERMINAL = 'ansi';
 
 function escapeRegExp(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -186,13 +229,14 @@ function subjectOf(call: ToolCall, logged: AuditLine | undefined): string | unde
   return typeof named?.[1] === 'string' ? named[1] : undefined;
 }
 
-export async function generateExamples(): Promise<Map<string, string>> {
+export async function generateExamples(): Promise<Examples> {
   // Resolved, so that the path the commands print is the one replaced by `~` below.
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'mcp-abap-adt-examples-')));
   const landscape = createDemoLandscape();
   const keychain = memoryKeychain();
   const auditFile = join(home, '.mcp-abap-adt', 'audit', `${START.toISOString().slice(0, 7)}.jsonl`);
   const tidy = (text: string) => tidyPaths(text, home);
+  const calls: Examples['summary']['calls'] = {};
 
   // The commands and the server look the keychain module up themselves, so it is replaced where they find it.
   vi.doMock('@zowe/secrets-for-zowe-sdk', () => ({ keyring: keychain }));
@@ -238,7 +282,7 @@ export async function generateExamples(): Promise<Map<string, string>> {
     return {
       name: example.name,
       meta: { title: example.title, kind: 'cli', commands, ...(requests.length > 0 ? { requests } : {}) },
-      blocks: [{ language: terminalLanguage(text), text }],
+      blocks: [{ language: TERMINAL, text }],
     };
   };
 
@@ -254,7 +298,7 @@ export async function generateExamples(): Promise<Map<string, string>> {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([client.connect(clientSide), createServer(registry, { audit }).connect(serverSide)]);
 
-    const calls: Array<Record<string, unknown>> = [];
+    const summary: CallSummary[] = [];
     const requests: string[] = [];
     const blocks: Example['blocks'] = [];
     try {
@@ -267,18 +311,20 @@ export async function generateExamples(): Promise<Map<string, string>> {
         };
         const entry = readAudit()[before];
         const isError = result.isError === true;
-        calls.push({
+        summary.push({
           tool: call.tool,
           system: entry?.system ?? (typeof call.arguments.system === 'string' ? call.arguments.system : undefined),
           subject: subjectOf(call, entry),
-          // Left out for a call that is in no log: it named no system, or one the configuration does not know.
           decision: entry?.decision,
-          isError,
         });
         requests.push(...landscape.takeRequests().map(tidy));
         blocks.push(
           { language: 'json', label: call.tool, text: JSON.stringify(call.arguments, null, 2) },
-          { language: 'text', label: isError ? 'Result, isError: true' : 'Result', text: tidy(result.content[0].text) },
+          {
+            language: answerLanguage(result.content[0].text),
+            label: isError ? 'Result, isError: true' : 'Result',
+            text: tidy(result.content[0].text),
+          },
         );
       }
     } finally {
@@ -286,9 +332,10 @@ export async function generateExamples(): Promise<Map<string, string>> {
       await registry.closeAll();
       setLogSink(undefined);
     }
+    calls[example.name] = summary;
     return {
       name: example.name,
-      meta: { title: example.title, kind: 'tool', calls, ...(requests.length > 0 ? { requests } : {}) },
+      meta: { title: example.title, kind: 'tool', ...(requests.length > 0 ? { requests } : {}) },
       blocks,
     };
   };
@@ -313,18 +360,17 @@ export async function generateExamples(): Promise<Map<string, string>> {
     const entries = readAudit();
     examples.push({
       name: 'audit-log',
-      meta: {
-        title: 'The audit log of the calls above',
-        kind: 'log',
-        entries: entries.map(({ time, tool, system, decision }) => ({ time, tool, system, decision })),
-      },
-      blocks: [{ language: 'json', label: tidy(auditFile), text: tidy(readFileSync(auditFile, 'utf8')) }],
+      meta: { title: 'The audit log the tool calls of the examples left', kind: 'log' },
+      blocks: [{ language: 'jsonl', label: tidy(auditFile), text: tidy(readFileSync(auditFile, 'utf8')) }],
     });
 
     if (landscape.unexpected.length > 0) {
       throw new Error(`The demo landscape was asked what it has no answer to:\n${landscape.unexpected.join('\n')}`);
     }
-    return new Map(examples.map((example) => [`${example.name}.md`, render(example)]));
+    return {
+      files: new Map(examples.map((example) => [`${example.name}.md`, render(example)])),
+      summary: { calls, audit: entries.map(({ time, tool, system, decision }) => ({ time, tool, system, decision })) },
+    };
   } finally {
     process.chdir(savedCwd);
     for (const key of Object.keys(process.env)) {

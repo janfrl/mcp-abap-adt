@@ -100,10 +100,14 @@ export const TOOLS: ToolExample[] = [
     ],
   },
   {
-    name: 'query-refused',
-    title: 'Queries the rules refuse',
+    name: 'query-hidden-field',
+    title: 'A query over a table with hidden fields',
+    calls: [{ tool: 'ExecuteQuery', arguments: { query: 'SELECT * FROM kna1', system: 'dev' } }],
+  },
+  {
+    name: 'query-denied-table',
+    title: 'A query on a denied table',
     calls: [
-      { tool: 'ExecuteQuery', arguments: { query: 'SELECT * FROM kna1', system: 'dev' } },
       {
         tool: 'ExecuteQuery',
         arguments: { query: "SELECT vbeln, netwr FROM vbak WHERE erdat >= '20260101'", system: 'qas' },
@@ -127,16 +131,17 @@ export const TOOLS: ToolExample[] = [
   },
   {
     name: 'where-used',
-    title: 'The where-used list from two systems',
+    title: 'The where-used list of a class',
     calls: [
-      { tool: 'GetWhereUsed', arguments: { object_type: 'class', object_name: 'ZCL_SALES_ORDER', system: 'dev' } },
       { tool: 'GetWhereUsed', arguments: { object_type: 'class', object_name: 'ZCL_SALES_ORDER', system: 'qas' } },
     ],
   },
   {
     name: 'atc-findings',
     title: 'ATC findings with the system default variant',
-    calls: [{ tool: 'GetAtcFindings', arguments: { object_type: 'class', object_name: 'ZCL_SALES_ORDER' } }],
+    calls: [
+      { tool: 'GetAtcFindings', arguments: { object_type: 'class', object_name: 'ZCL_SALES_ORDER', system: 'qas' } },
+    ],
   },
   {
     name: 'atc-variant-not-offered',

@@ -6,7 +6,7 @@ commands:
     exitCode: 0
 ---
 
-```text
+```ansi
 $ mcp-abap-adt config
 defaultSystem       dev
 importFioriSystems  false

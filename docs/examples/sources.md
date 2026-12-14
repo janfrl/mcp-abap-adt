@@ -6,7 +6,7 @@ commands:
     exitCode: 0
 ---
 
-```text
+```ansi
 $ mcp-abap-adt sources
 Team files in ~/.mcp-abap-adt/sources, oldest first; of two defining the same system, the older one wins:
 

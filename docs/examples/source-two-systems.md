@@ -1,17 +1,6 @@
 ---
 title: "The same class on two systems"
 kind: "tool"
-calls:
-  - tool: "GetClass"
-    system: "dev"
-    subject: "ZCL_PRICING"
-    decision: "allowed"
-    isError: false
-  - tool: "GetClass"
-    system: "qas"
-    subject: "ZCL_PRICING"
-    decision: "allowed"
-    isError: false
 requests:
   - "dev  GET /sap/bc/adt/oo/classes/ZCL_PRICING/source/main  200"
   - "qas  GET /sap/bc/adt/oo/classes/ZCL_PRICING/source/main  200"

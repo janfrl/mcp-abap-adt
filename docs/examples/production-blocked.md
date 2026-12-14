@@ -1,12 +1,6 @@
 ---
 title: "A blocked production system"
 kind: "tool"
-calls:
-  - tool: "GetProgram"
-    system: "prd"
-    subject: "ZSALES_ORDER_REPORT"
-    decision: "refused"
-    isError: true
 ---
 
 ```json [GetProgram]

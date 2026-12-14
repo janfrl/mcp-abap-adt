@@ -1,12 +1,6 @@
 ---
 title: "A check variant the system does not offer"
 kind: "tool"
-calls:
-  - tool: "GetAtcFindings"
-    system: "dev"
-    subject: "ZCL_SALES_ORDER"
-    decision: "allowed"
-    isError: true
 requests:
   - "dev  GET /sap/bc/adt/atc/variants?name=ZTEAM_STRICT  200"
   - "dev  GET /sap/bc/adt/atc/variants?name=ZTEA*  200"

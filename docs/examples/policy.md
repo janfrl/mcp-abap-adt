@@ -6,7 +6,7 @@ commands:
     exitCode: 0
 ---
 
-```text
+```ansi
 $ mcp-abap-adt policy
 Team files    sap-systems
               in ~/.mcp-abap-adt/sources; mcp-abap-adt sources lists them

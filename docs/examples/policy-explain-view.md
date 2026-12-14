@@ -19,7 +19,7 @@ requests:
   - "qas  POST /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  SELECT fctr_id, ps_posid FROM df14l WHERE fctr_id IN ('DEMO000002') AND as4local = 'A'"
 ---
 
-```text
+```ansi
 $ mcp-abap-adt policy explain qas ZI_SALESORDER
 ZI_SALESORDER on qas: may not be read
   ZI_SALESORDER may not be read on system "qas": it reads VBAK (ZI_SALESORDER -> VBAK), and team file "sap-systems" denies tables of delivery class A.

@@ -9,7 +9,7 @@ requests:
   - "prd  GET /sap/bc/adt/discovery  401"
 ---
 
-```text
+```ansi
 $ mcp-abap-adt doctor
 system  url                            client  origin     credentials  reachability
 ------  -----------------------------  ------  ---------  -----------  ----------------------------------------------------------

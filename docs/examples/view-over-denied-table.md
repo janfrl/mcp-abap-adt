@@ -1,12 +1,6 @@
 ---
 title: "A view over a denied table"
 kind: "tool"
-calls:
-  - tool: "GetTableContents"
-    system: "qas"
-    subject: "ZI_SALESORDER"
-    decision: "refused"
-    isError: true
 requests:
   - "qas  GET /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  x-csrf-token: fetch"
   - "qas  POST /sap/bc/adt/datapreview/freestyle?rowNumber=50000  200  SELECT tabname, tabclass, contflag, viewref FROM dd02l WHERE tabname IN ('ZI_SALESORDER') AND as4local = 'A'"

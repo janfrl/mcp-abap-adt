@@ -1,16 +1,6 @@
 ---
 title: "Errors as a client receives them"
 kind: "tool"
-calls:
-  - tool: "GetClass"
-    system: "tst"
-    subject: "ZCL_PRICING"
-    isError: true
-  - tool: "GetClass"
-    system: "dev"
-    subject: "ZCL_NO_SUCH_CLASS"
-    decision: "allowed"
-    isError: true
 requests:
   - "dev  GET /sap/bc/adt/oo/classes/ZCL_NO_SUCH_CLASS/source/main  404"
 ---
