@@ -9,7 +9,7 @@
 - **`GetTypeInfo` finds domains.** It asked ADT for a path that does not exist and never returned one. It now describes the domain and the data element where one name is both, and says so where only one of them exists.
 - **`GetFunction` no longer needs the function group.** It looks the group up when it is left out, and `SearchObject` names the group of every function module it finds, and the DDL source of a CDS entity that is called differently.
 - **An unknown object is an error, never an empty answer.** `GetPackage` answered "no objects" for a package that does not exist, and `GetWhereUsed` "no usages" for an object that does not exist, which reads as leave to delete it. Both now say that the object is not there.
-- **`CheckSyntax` no longer calls unchecked code free of errors.** SAP checks a class or interface only where one of that name exists, and answered a new one with an empty report, which the tool read as "no syntax errors". It is now an error that says how to check a new class: as a local class of a program, which need not exist.
+- **`CheckSyntax` checks a class that does not exist yet.** SAP checks a class or interface only where one of that name exists, and answered a new one with an empty report, which the tool read as "no syntax errors". The tool now checks a new one as a local class or interface of a program, which is the same text but for the word `PUBLIC`, and says that it did. Lines and columns stay those of the text passed.
 - **A logon page is no longer passed on as a result.** Some systems answer a session they have dropped with a web page and status 200. The server handed that page to the model as source code, or read it as a list without entries. It now logs on again once, and reports the page where that does not help.
 - **`GetTransaction`** takes a code in lower case and says that a transaction does not exist, where SAP only spoke of semantic errors.
 - **Names are taken as they are meant.** A system may be named in another case, and blanks around the name of an object no longer make it unknown. The rules of a system apply to the name as it is read.
@@ -29,7 +29,8 @@ No tool and no argument is renamed. What changes is the text some tools return, 
 - **`GetTypeInfo`** describes both for a name that is both a domain and a data element. It used to return the data element alone.
 - **`GetWhereUsed`** shows the place of a usage as a path below `/sap/bc/adt/` with names decoded, and names the kind of a usage only where it is not a direct one in productive code. Its first line no longer says how many grouping nodes were left out.
 - **`GetPackage` and `GetWhereUsed`** answer with an error for an object that does not exist, where they answered with an empty result. Each asks SAP once more for that, and only where the result is empty.
-- **`CheckSyntax`** answers with an error for a class or interface that does not exist, where it answered "No syntax errors or warnings found."
+- **`CheckSyntax`** answers a class or interface that does not exist with a line saying how it was checked, followed by what the check found. It used to answer "No syntax errors or warnings found." without a check.
+- **`GetTableContents` and `ExecuteQuery`** say "1 row" for a single aggregate, where they said "1 of 253 rows".
 - **`SearchObject`** refuses an empty query, which used to list arbitrary objects.
 - **An answer of SAP without content** is an error for every tool but those that return source text, which say that the source is empty. It used to come back as an empty text.
 - **Tool descriptions** are shorter, and the explanations they held are in the documentation.
