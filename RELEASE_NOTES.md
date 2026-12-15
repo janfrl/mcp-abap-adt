@@ -10,7 +10,9 @@
 - **`GetFunction` no longer needs the function group.** It looks the group up when it is left out, and `SearchObject` names the group of every function module it finds, and the DDL source of a CDS entity that is called differently.
 - **An unknown object is an error, never an empty answer.** `GetPackage` answered "no objects" for a package that does not exist, and `GetWhereUsed` "no usages" for an object that does not exist, which reads as leave to delete it. Both now say that the object is not there.
 - **`CheckSyntax` no longer calls unchecked code free of errors.** SAP checks a class or interface only where one of that name exists, and answered a new one with an empty report, which the tool read as "no syntax errors". It is now an error that says how to check a new class: as a local class of a program, which need not exist.
+- **A logon page is no longer passed on as a result.** Some systems answer a session they have dropped with a web page and status 200. The server handed that page to the model as source code, or read it as a list without entries. It now logs on again once, and reports the page where that does not help.
 - **`GetTransaction`** takes a code in lower case and says that a transaction does not exist, where SAP only spoke of semantic errors.
+- **Names are taken as they are meant.** A system may be named in another case, and blanks around the name of an object no longer make it unknown. The rules of a system apply to the name as it is read.
 - **The systems are named when a client connects**, so a model does not have to call `ListSystems` before its first read.
 - **The documentation shows real calls and answers**, generated from the code against a demo landscape.
 
@@ -29,6 +31,7 @@ No tool and no argument is renamed. What changes is the text some tools return, 
 - **`GetPackage` and `GetWhereUsed`** answer with an error for an object that does not exist, where they answered with an empty result. Each asks SAP once more for that, and only where the result is empty.
 - **`CheckSyntax`** answers with an error for a class or interface that does not exist, where it answered "No syntax errors or warnings found."
 - **`SearchObject`** refuses an empty query, which used to list arbitrary objects.
+- **An answer of SAP without content** is an error for every tool but those that return source text, which say that the source is empty. It used to come back as an empty text.
 - **Tool descriptions** are shorter, and the explanations they held are in the documentation.
 - **The names of the configured systems** are sent to the client when it connects, where there are at most 20. A model therefore sees them in every conversation, not only after `ListSystems`.
 

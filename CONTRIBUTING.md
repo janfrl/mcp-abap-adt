@@ -106,3 +106,11 @@ $env:RUN_INTEGRATION='1'; pnpm test       # PowerShell
 
 Set `INTEGRATION_SYSTEM` to target a specific configured system.
 
+Three tests are there so that a tool or an argument cannot be added without being tested:
+
+- `tests/unit/faults.test.ts` calls every tool against every way a system can fail: a refused logon, a missing authorization, a web page instead of an answer, an answer without content, a connection that breaks. A new tool needs a sample call in `tests/helpers/toolCalls.ts`, or the test fails.
+- `tests/integration/matrix.test.ts` calls every tool on a real system the ways a model does: the name in lower case, in a namespace, unknown, of another kind, and every limit at its edges. Its last test fails if a tool or an argument was never passed.
+- `evals/` lets models solve tasks against the demo system, among them tasks in which one answer has to hold what the next call needs.
+
+Run the integration suite before a release, on every kind of system at hand: what SAP answers differs between releases, and only a real system shows it.
+
