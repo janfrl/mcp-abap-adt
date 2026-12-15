@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import type { EffectiveRules } from './config/schema.js';
@@ -59,7 +60,7 @@ const MAX_USAGE_LIMIT = 1000;
 
 /** Mixed into every ADT tool so a call can pick which system to talk to. */
 const systemArgument = {
-  system: z.string().optional().describe('SAP system; the default one when omitted'),
+  system: z.string().optional(),
 };
 
 /** For the tools that can legitimately run for minutes. */
@@ -162,7 +163,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     'Run one ABAP SQL SELECT and return the rows as CSV; aggregates work. ' +
       'ABAP SQL: no semicolon, no LIMIT (use maxRows), ASCENDING/DESCENDING.',
     {
-      query: z.string().describe("e.g. SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"),
+      query: z.string(),
       maxRows: z.number().int().min(1).max(MAX_ROW_LIMIT).default(100),
       timeoutMs: timeoutArgument('Default 60000 or more.'),
     },
@@ -218,7 +219,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetBehaviorDefinition',
-    'Retrieve the source code of a RAP behavior definition (BDEF). Needs about NW 7.54 or S/4HANA.',
+    'Retrieve the source code of a RAP behavior definition (BDEF).',
     {
       behavior_definition_name: z.string(),
     },
@@ -226,7 +227,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetServiceDefinition',
-    'Retrieve the source code of a RAP service definition (SRVD). Needs about NW 7.54 or S/4HANA.',
+    'Retrieve the source code of a RAP service definition (SRVD).',
     {
       service_definition_name: z.string(),
     },
@@ -249,13 +250,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     {
       object_type: z.enum(['program', 'class', 'interface', 'table', 'cds_view']),
       object_name: z.string(),
-      max_results: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_USAGE_LIMIT)
-        .default(100)
-        .describe('The total is reported even when the list is cut'),
+      max_results: z.number().int().min(1).max(MAX_USAGE_LIMIT).default(100),
       timeoutMs: timeoutArgument('Raise it for widely used objects.'),
     },
     handleGetWhereUsed,
@@ -350,6 +345,31 @@ function systemsNote(registry: ConnectionRegistry): string | undefined {
   return `SAP systems: ${list}. ListSystems shows what each one restricts.`;
 }
 
+/**
+ * Drops from the tool list what the SDK adds to every tool and no model needs: the "$schema" line and the "execution" entry, which only states the default.
+ * A client sends the list along with every request, so each of them is paid for again and again.
+ * The SDK sets its handler when the first tool is registered; this has to be in place before.
+ */
+function leaveOutWhatSaysNothing(server: McpServer): void {
+  const protocol = server.server;
+  const set = protocol.setRequestHandler.bind(protocol);
+  protocol.setRequestHandler = ((schema: unknown, handler: (...args: unknown[]) => unknown) =>
+    set(
+      schema as never,
+      (schema !== ListToolsRequestSchema
+        ? handler
+        : async (...args: unknown[]) => {
+            const result = (await handler(...args)) as { tools: Array<Record<string, unknown>> };
+            for (const tool of result.tools) {
+              delete (tool.inputSchema as Record<string, unknown> | undefined)?.$schema;
+              if ((tool.execution as { taskSupport?: string } | undefined)?.taskSupport === 'forbidden')
+                delete tool.execution;
+            }
+            return result;
+          }) as never,
+    )) as typeof protocol.setRequestHandler;
+}
+
 export interface ServerDeps {
   audit?: AuditLog;
 }
@@ -361,6 +381,7 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
     { name: SERVER_NAME, version: SERVER_VERSION },
     { capabilities: { logging: {} }, instructions: systemsNote(registry) },
   );
+  leaveOutWhatSaysNothing(server);
 
   // Diagnostics reach the client through the protocol, where a user can
   // actually see them, instead of only a log file they have to go find.

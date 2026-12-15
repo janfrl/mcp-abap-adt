@@ -83,6 +83,33 @@ describe('tool surface', () => {
       expect(tool.inputSchema.required ?? []).not.toContain('system');
     }
   });
+
+  it('leaves out of the tool list what tells a model nothing', async () => {
+    const client = await connectClient(singleSystem);
+
+    const { tools } = await client.listTools();
+
+    for (const tool of tools) {
+      expect(tool.inputSchema, tool.name).not.toHaveProperty('$schema');
+      expect(tool, tool.name).not.toHaveProperty('execution');
+      // What kind of call it is stays: a client decides by it whether to ask the user first.
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(tool.name !== 'GetAtcFindings');
+    }
+  });
+
+  it('names the systems once, when the client connects', async () => {
+    const client = await connectClient({
+      systems: new Map([
+        ['dev', system()],
+        ['qas', system()],
+      ]),
+      defaultSystem: 'dev',
+    });
+
+    expect(client.getInstructions()).toBe(
+      'SAP systems: dev (default), qas. ListSystems shows what each one restricts.',
+    );
+  });
 });
 
 describe('tool calls', () => {

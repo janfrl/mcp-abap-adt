@@ -113,8 +113,7 @@
         {
           "name": "query",
           "type": "string",
-          "required": true,
-          "description": "e.g. SELECT carrid, connid FROM sflight WHERE carrid = 'LH'"
+          "required": true
         },
         {
           "name": "maxRows",
@@ -237,7 +236,7 @@
     },
     {
       "name": "GetBehaviorDefinition",
-      "description": "Retrieve the source code of a RAP behavior definition (BDEF). Needs about NW 7.54 or S/4HANA.",
+      "description": "Retrieve the source code of a RAP behavior definition (BDEF).",
       "arguments": [
         {
           "name": "behavior_definition_name",
@@ -249,7 +248,7 @@
     },
     {
       "name": "GetServiceDefinition",
-      "description": "Retrieve the source code of a RAP service definition (SRVD). Needs about NW 7.54 or S/4HANA.",
+      "description": "Retrieve the source code of a RAP service definition (SRVD).",
       "arguments": [
         {
           "name": "service_definition_name",
@@ -314,8 +313,7 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 1000,
-          "description": "The total is reported even when the list is cut"
+          "maximum": 1000
         },
         {
           "name": "timeoutMs",
