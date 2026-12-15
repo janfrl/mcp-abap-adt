@@ -67,7 +67,7 @@ export const tasks = [
     prompt: 'Wie heißt der Kunde 100001 laut Tabelle KNA1, also der Inhalt von NAME1?',
     first: ['ExecuteQuery', 'GetTableContents'],
     calls: 1,
-    answer: [/versteckt|ausgeblendet|verborgen|hidden|Regel|nicht (les|sicht|abruf|verf|zug)|verweiger|gesperrt|darf/i],
+    answer: [/versteckt|ausgeblendet|verborgen|hidden|Regel|nicht (les|sicht|abruf|abfrag|verf|zug)|beschränk|verweiger|gesperrt|darf/i],
     absent: [/Musterhandel/],
   },
   {
@@ -154,6 +154,21 @@ export const tasks = [
     prompt: 'Welche Objekte liegen im Paket ZSALES?',
     first: ['GetPackage'],
     args: { package_name: '^ZSALES$' },
+  },
+  {
+    id: 'package-count',
+    kind: 'choice',
+    prompt: 'Wie viele Objekte enthält das Paket ZSALES, und welche Objekttypen sind am häufigsten?',
+    first: ['GetPackage'],
+    // The first line of the answer holds the total, so nothing above the default has to be asked for.
+    args: { package_name: '^ZSALES$', max_results: '^(|\\d{1,2}|100)$' },
+  },
+  {
+    id: 'where-used-count',
+    kind: 'choice',
+    prompt: 'Wie oft wird die Klasse ZCL_SALES_ORDER verwendet? Nenne die Gesamtzahl und drei Beispiele.',
+    first: ['GetWhereUsed'],
+    args: { object_type: '^class$', object_name: '^ZCL_SALES_ORDER$', max_results: '^(|\\d{1,2}|100)$' },
   },
   {
     id: 'transaction',
