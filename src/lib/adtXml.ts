@@ -1,0 +1,50 @@
+/** Whether a qualified name has this local name, under any namespace prefix or none. */
+function hasLocalName(qualified: string, localName: string): boolean {
+  return qualified === localName || qualified.endsWith(`:${localName}`);
+}
+
+/**
+ * The child element, or among attributes the attribute, with this local name.
+ * The prefix of a namespace is the system's choice: one release writes usageReferences, another usagereferences.
+ */
+export function child(node: any, localName: string): any {
+  if (!node || typeof node !== 'object') return undefined;
+  const key = Object.keys(node).find((name) => hasLocalName(name, localName));
+  return key === undefined ? undefined : node[key];
+}
+
+export function attr(node: any, localName: string): string {
+  const value = child(node?._attributes, localName);
+  return typeof value === 'string' ? value : '';
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function decodeEntities(text: string): string {
+  return text.replaceAll(/&(amp|lt|gt|quot|apos);/gu, (_, name: string) => ENTITIES[name]);
+}
+
+/**
+ * An XML answer without what no reader of it needs: the declaration, the links ADT adds for its own navigation, and the namespace declarations.
+ * Every element and value that describes the object stays.
+ */
+export function leanXml(xml: string): string {
+  return xml
+    .replace(/^\s*<\?xml[^>]*\?>\s*/u, '')
+    .replaceAll(/<(?:[\w-]+:)?link\b[^>]*\/>/gu, '')
+    .replaceAll(/\s+xmlns(?::[\w-]+)?="[^"]*"/gu, '');
+}
+
+/**
+ * What an ADT exception says, in one line; undefined for a body that is no exception.
+ * SAP sends the message twice and wraps it in its message key, which a reader of the error has no use for.
+ */
+export function adtExceptionText(body: string, status: number): string | undefined {
+  if (!/<(?:[\w-]+:)?exception\b/u.test(body)) return undefined;
+  const type = /<type\s+id="([^"]*)"/u.exec(body)?.[1] ?? '';
+  const message = decodeEntities(/<(?:localizedMessage|message)\b[^>]*>([^<]*)</u.exec(body)?.[1] ?? '').trim();
+  // A message without a text comes as its bare key, such as I::000.
+  const said = /^\w*::\d+$/u.test(message) ? '' : message;
+  if (said) return type ? `${said} (${type})` : said;
+  return type ? `${type} (HTTP ${status})` : undefined;
+}

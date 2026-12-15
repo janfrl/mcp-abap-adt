@@ -148,6 +148,14 @@
           "name": "package_name",
           "type": "string",
           "required": true
+        },
+        {
+          "name": "max_results",
+          "type": "integer",
+          "required": false,
+          "default": 100,
+          "minimum": 1,
+          "maximum": 1000
         }
       ],
       "leavesTrace": false

@@ -1,4 +1,5 @@
 import { AdtHttpError } from '../connection/errors.js';
+import { adtExceptionText } from './adtXml.js';
 
 export interface ToolResult {
   isError: boolean;
@@ -20,7 +21,7 @@ export function return_error(error: unknown): ToolResult {
   // generic status line.
   const text =
     error instanceof AdtHttpError
-      ? error.body || error.message
+      ? (adtExceptionText(error.body, error.status) ?? (error.body || error.message))
       : error instanceof Error
         ? error.message
         : String(error);

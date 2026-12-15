@@ -1,5 +1,6 @@
 import type { SapConnection } from '../connection/SapConnection.js';
-import { return_error, return_response, type ToolResult } from '../lib/result.js';
+import { leanXml } from '../lib/adtXml.js';
+import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
 export async function handleGetTransaction(
   connection: SapConnection,
@@ -12,7 +13,7 @@ export async function handleGetTransaction(
         facet: ['package', 'appl'],
       },
     });
-    return return_response(response);
+    return return_text(leanXml(response.data));
   } catch (error) {
     return return_error(error);
   }

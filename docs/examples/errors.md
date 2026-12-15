@@ -24,5 +24,5 @@ Error: Unknown system "tst". Configured systems: dev, qas, prd.
 ```
 
 ```text [Result, isError: true]
-Error: <?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/><message lang="EN">Resource /sap/bc/adt/oo/classes/ZCL_NO_SUCH_CLASS/source/main does not exist.</message><localizedMessage lang="EN">Resource /sap/bc/adt/oo/classes/ZCL_NO_SUCH_CLASS/source/main does not exist.</localizedMessage><properties/></exc:exception>
+Error: Resource /sap/bc/adt/oo/classes/ZCL_NO_SUCH_CLASS/source/main does not exist. (ExceptionResourceNotFound)
 ```

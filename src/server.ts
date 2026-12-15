@@ -175,7 +175,15 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     {},
     handleGetSystemInfo,
   ),
-  defineTool('GetPackage', 'Retrieve the objects in an ABAP package.', { package_name: z.string() }, handleGetPackage),
+  defineTool(
+    'GetPackage',
+    'Retrieve the objects in an ABAP package.',
+    {
+      package_name: z.string(),
+      max_results: z.number().int().min(1).max(MAX_USAGE_LIMIT).default(100),
+    },
+    handleGetPackage,
+  ),
   defineTool(
     'GetTypeInfo',
     'Retrieve an ABAP domain or, where no domain has the name, a data element.',

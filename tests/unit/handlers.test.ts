@@ -491,9 +491,9 @@ describe('GetWhereUsed', () => {
     expect(calls[0].url.searchParams.get('uri')).toBe('/sap/bc/adt/oo/classes/ZCL_FOO');
     expect(textOf(result)).toBe(
       [
-        '2 usages:',
-        'PROG/P ZCALLER1 (ZPKG1) [used]: /sap/bc/adt/programs/programs/ZCALLER1',
-        'PROG/P ZCALLER2 (ZPKG2) [used]: /sap/bc/adt/programs/programs/ZCALLER2',
+        '2 usages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        'PROG/P ZCALLER1 (ZPKG1) [used]: programs/programs/ZCALLER1',
+        'PROG/P ZCALLER2 (ZPKG2) [used]: programs/programs/ZCALLER2',
       ].join('\n'),
     );
   });
@@ -532,8 +532,8 @@ describe('GetWhereUsed', () => {
 
     expect(textOf(result)).toBe(
       [
-        '1 usages, 1 grouping nodes omitted:',
-        'PROG/P ZCALLER1 (ZPKG1) [used]: /sap/bc/adt/programs/programs/ZCALLER1',
+        '1 usages, 1 grouping nodes omitted (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        'PROG/P ZCALLER1 (ZPKG1) [used]: programs/programs/ZCALLER1',
       ].join('\n'),
     );
     expect(textOf(result)).not.toContain('ZFG');
@@ -551,9 +551,9 @@ describe('GetWhereUsed', () => {
 
     expect(textOf(result)).toBe(
       [
-        '2 usages:',
-        'PROG/P ZCALLER1 (ZPKG1) [used]: /sap/bc/adt/programs/programs/ZCALLER1',
-        'PROG/P ZCALLER2 (ZPKG2) [used]: /sap/bc/adt/programs/programs/ZCALLER2',
+        '2 usages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        'PROG/P ZCALLER1 (ZPKG1) [used]: programs/programs/ZCALLER1',
+        'PROG/P ZCALLER2 (ZPKG2) [used]: programs/programs/ZCALLER2',
       ].join('\n'),
     );
   });
@@ -589,9 +589,31 @@ describe('GetWhereUsed', () => {
       () => ({ body: twoReferences }),
     );
 
-    expect(textOf(result)).toContain('2 usages, showing the first 1:');
+    expect(textOf(result)).toContain('2 usages, showing the first 1 (');
     expect(textOf(result)).toContain('ZCALLER1');
     expect(textOf(result)).not.toContain('ZCALLER2');
+  });
+
+  it('says what kind a usage is only where it is not the usual one, and shows its place readably', async () => {
+    const body =
+      '<usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences" ' +
+      'xmlns:adtcore="http://www.sap.com/adt/core"><usageReferences:referencedObjects>' +
+      usageHit('gradeDirect,includeProductive') +
+      usageHit('gradeDirect,includeTest') +
+      '</usageReferences:referencedObjects></usageReferences:usageReferenceResult>';
+    const { result } = await callHandler(
+      (c) => handleGetWhereUsed(c, { object_type: 'class', object_name: 'ZCL_FOO' }),
+      () => ({ body }),
+    );
+
+    const place = 'oo/classes//dmo/cl_flight/source/main#type=CLAS/OM;name=BOOK;start=1';
+    expect(textOf(result)).toBe(
+      [
+        '2 usages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        `CLAS/OM BOOK (/DMO/FLIGHT): ${place}`,
+        `CLAS/OM BOOK (/DMO/FLIGHT) [gradeDirect,includeTest]: ${place}`,
+      ].join('\n'),
+    );
   });
 
   it('builds the object uri per type', async () => {
@@ -1077,14 +1099,22 @@ describe('GetPackage', () => {
     expect(calls[0].url.searchParams.get('withShortDescriptions')).toBe('true');
 
     // Entries without a URI are not addressable and are dropped.
-    expect(JSON.parse(textOf(result))).toEqual([
-      {
-        OBJECT_TYPE: 'CLAS/OC',
-        OBJECT_NAME: 'ZCL_FOO',
-        OBJECT_DESCRIPTION: 'A class',
-        OBJECT_URI: '/sap/bc/adt/oo/classes/zcl_foo',
-      },
-    ]);
+    expect(textOf(result)).toBe('ZPKG: 1 object:\nCLAS/OC ZCL_FOO  A class');
+  });
+
+  it('cuts a large package at max_results and says what it holds', async () => {
+    const body =
+      '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values><DATA><TREE_CONTENT>' +
+      [packageNode('PROG/P', 'ZA'), packageNode('CLAS/OC', 'ZCL_B'), packageNode('PROG/P', 'ZC')].join('') +
+      '</TREE_CONTENT></DATA></asx:values></asx:abap>';
+    const { result } = await callHandler(
+      (c) => handleGetPackage(c, { package_name: 'zpkg', max_results: 2 }),
+      () => ({ body }),
+    );
+
+    expect(textOf(result)).toBe(
+      ['ZPKG: 3 objects, showing the first 2. By type: PROG/P 2, CLAS/OC 1.', 'PROG/P ZA', 'CLAS/OC ZCL_B'].join('\n'),
+    );
   });
 
   it('encodes a namespaced package name exactly once', async () => {
@@ -1107,7 +1137,7 @@ describe('GetPackage', () => {
       () => ({ body: single }),
     );
 
-    expect(JSON.parse(textOf(result))).toHaveLength(1);
+    expect(textOf(result)).toBe('ZPKG: 1 object:\nCLAS/OC ZCL_FOO  A class');
   });
 
   it('returns an empty list for an empty package', async () => {
@@ -1118,7 +1148,7 @@ describe('GetPackage', () => {
       }),
     );
 
-    expect(JSON.parse(textOf(result))).toEqual([]);
+    expect(textOf(result)).toBe('ZPKG: no objects.');
   });
 });
 
@@ -1168,3 +1198,128 @@ describe('failures reach the caller', () => {
     expect(textOf(result)).toContain('Not authorized');
   });
 });
+
+describe('SearchObject', () => {
+  it('lists what it finds, one object per line', async () => {
+    const { result, calls } = await callHandler(
+      (c) => handleSearchObject(c, { query: 'ZCL_*' }),
+      () => ({ body: searchResult(2) }),
+    );
+
+    expect(calls[0].url.searchParams.get('query')).toBe('ZCL_*');
+    expect(calls[0].url.searchParams.get('maxResults')).toBe('100');
+    expect(textOf(result)).toBe(
+      ['2 objects:', 'CLAS/OC ZCL_0 (ZPKG)  Class 0', 'CLAS/OC ZCL_1 (ZPKG)  Class 1'].join('\n'),
+    );
+  });
+
+  it('says so when the search stopped at the limit', async () => {
+    const { result } = await callHandler(
+      (c) => handleSearchObject(c, { query: 'ZCL_*', maxResults: 2 }),
+      () => ({ body: searchResult(2) }),
+    );
+
+    expect(textOf(result)).toContain('2 objects, the limit asked for; there may be more:');
+  });
+
+  it('says that nothing matches', async () => {
+    const { result } = await callHandler(
+      (c) => handleSearchObject(c, { query: 'ZNOTHING*' }),
+      () => ({ body: searchResult(0) }),
+    );
+
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toBe('No object matches "ZNOTHING*".');
+  });
+});
+
+describe('what an answer leaves out', () => {
+  it('reports an ADT exception by its message and type, not as XML', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetClass(c, { class_name: 'ZCL_NONE' }),
+      () => ({ status: 404, body: adtException('Resource CLASS ZCL_NONE does not exist &amp; never did.') }),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(
+      'Error: Resource CLASS ZCL_NONE does not exist & never did. (ExceptionResourceNotFound)',
+    );
+  });
+
+  it('falls back to the type where the message is only a message key', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetProgram(c, { program_name: 'ZNONE' }),
+      () => ({ status: 404, body: adtException('I::000') }),
+    );
+
+    expect(textOf(result)).toBe('Error: ExceptionResourceNotFound (HTTP 404)');
+  });
+
+  it('keeps a body that is no ADT exception as it is', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetProgram(c, { program_name: 'ZNONE' }),
+      () => ({ status: 500, body: 'boom' }),
+    );
+
+    expect(textOf(result)).toBe('Error: boom');
+  });
+
+  it('drops links and namespace declarations from a transaction, and nothing else', async () => {
+    const body =
+      '<?xml version="1.0" encoding="utf-8"?><opr:objectProperties xmlns:opr="http://www.sap.com/adt/ris/objectProperties">' +
+      '<opr:object text="ABAP Editor" name="SE38" package="SEDT" type="TRAN/T">' +
+      '<atom:link href="/sap/bc/adt/vit/wb/object_type/trant/object_name/SE38" rel="http://www.sap.com/adt/relations/objects" ' +
+      'xmlns:atom="http://www.w3.org/2005/Atom"/></opr:object>' +
+      '<opr:property facet="PACKAGE" name="SEDT" text="Program editor"/></opr:objectProperties>';
+    const { result } = await callHandler(
+      (c) => handleGetTransaction(c, { transaction_name: 'SE38' }),
+      () => ({ body }),
+    );
+
+    expect(textOf(result)).toBe(
+      '<opr:objectProperties><opr:object text="ABAP Editor" name="SE38" package="SEDT" type="TRAN/T"></opr:object>' +
+        '<opr:property facet="PACKAGE" name="SEDT" text="Program editor"/></opr:objectProperties>',
+    );
+  });
+});
+
+/** One usage of a method in a namespaced class, as the where-used list reports it. */
+function usageHit(information: string): string {
+  return (
+    '<usageReferences:referencedObject ' +
+    'uri="/sap/bc/adt/oo/classes/%2fdmo%2fcl_flight/source/main#type=CLAS%2FOM;name=BOOK;start=1" ' +
+    `usageInformation="${information}">` +
+    '<usageReferences:adtObject adtcore:name="BOOK"><adtcore:packageRef adtcore:name="/DMO/FLIGHT"/>' +
+    '</usageReferences:adtObject></usageReferences:referencedObject>'
+  );
+}
+
+function packageNode(type: string, name: string): string {
+  return (
+    `<SEU_ADT_REPOSITORY_OBJ_NODE><OBJECT_TYPE>${type}</OBJECT_TYPE><OBJECT_NAME>${name}</OBJECT_NAME>` +
+    `<OBJECT_URI>/sap/bc/adt/x/${name}</OBJECT_URI></SEU_ADT_REPOSITORY_OBJ_NODE>`
+  );
+}
+
+/** What the quick search answers for so many classes. */
+function searchResult(count: number): string {
+  return (
+    '<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+    Array.from(
+      { length: count },
+      (_, index) =>
+        `<adtcore:objectReference adtcore:uri="/sap/bc/adt/oo/classes/zcl_${index}" adtcore:type="CLAS/OC" ` +
+        `adtcore:name="ZCL_${index}" adtcore:packageName="ZPKG" adtcore:description="Class ${index}"/>`,
+    ).join('') +
+    '</adtcore:objectReferences>'
+  );
+}
+
+/** The exception ADT answers a missing object with. */
+function adtException(message: string): string {
+  return (
+    '<?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">' +
+    `<namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/><message lang="EN">${message}</message>` +
+    `<localizedMessage lang="EN">${message}</localizedMessage><properties><entry key="T100KEY-NO">002</entry></properties></exc:exception>`
+  );
+}

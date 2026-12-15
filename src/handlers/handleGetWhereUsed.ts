@@ -2,6 +2,7 @@ import convert from 'xml-js';
 
 import type { SapConnection } from '../connection/SapConnection.js';
 import { uriFragmentFields } from '../lib/adtUri.js';
+import { attr, child } from '../lib/adtXml.js';
 import { asArray } from '../lib/dataPreview.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
@@ -15,26 +16,6 @@ const OBJECT_URI: Record<UsageObjectType, (name: string) => string> = {
   table: (name) => `/sap/bc/adt/ddic/tables/${encodeURIComponent(name)}`,
   cds_view: (name) => `/sap/bc/adt/ddic/ddl/sources/${encodeURIComponent(name.toUpperCase())}`,
 };
-
-/** Whether a qualified name has this local name, under any namespace prefix or none. */
-function hasLocalName(qualified: string, localName: string): boolean {
-  return qualified === localName || qualified.endsWith(`:${localName}`);
-}
-
-/**
- * The child element, or among attributes the attribute, with this local name.
- * The prefix of a namespace is the system's choice: one release writes usageReferences, another usagereferences.
- */
-function child(node: any, localName: string): any {
-  if (!node || typeof node !== 'object') return undefined;
-  const key = Object.keys(node).find((name) => hasLocalName(name, localName));
-  return key === undefined ? undefined : node[key];
-}
-
-function attr(node: any, localName: string): string {
-  const value = child(node?._attributes, localName);
-  return typeof value === 'string' ? value : '';
-}
 
 interface UsageReference {
   uri: string;
@@ -116,6 +97,21 @@ function parseUsageReferences(xml: string): UsageResult | undefined {
  * with 735 usages, which no model reads to the end and none should be told it
  * has seen in full.
  */
+const ADT_ROOT = '/sap/bc/adt/';
+
+/** What nearly every usage is: a direct one in productive code. A line says so only when it is something else. */
+const USUAL_USAGE = 'gradeDirect,includeProductive';
+
+/** The place of a usage as a reader needs it: without the root every one shares, and with names readable. */
+function shortUri(uri: string): string {
+  const path = uri.startsWith(ADT_ROOT) ? uri.slice(ADT_ROOT.length) : uri;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 function formatUsageReferences(result: UsageResult, limit: number): string {
   const { references, omitted } = result;
   const grouping = omitted > 0 ? ` ${omitted} grouping nodes were omitted.` : '';
@@ -128,9 +124,12 @@ function formatUsageReferences(result: UsageResult, limit: number): string {
 
   const lines = shown.map((r) => {
     const location = r.packageName ? `${r.name} (${r.packageName})` : r.name;
-    return `${r.type || '?'} ${location} [${r.usageInformation}]: ${r.uri}`;
+    const kind = r.usageInformation === USUAL_USAGE ? '' : ` [${r.usageInformation}]`;
+    return `${r.type || '?'} ${location}${kind}: ${shortUri(r.uri)}`;
   });
-  return [`${counts.join(', ')}:`, ...lines].join('\n');
+  const unusual = shown.some((r) => r.usageInformation !== USUAL_USAGE);
+  const legend = `paths below ${ADT_ROOT}${unusual ? `; ${USUAL_USAGE} unless marked` : ''}`;
+  return [`${counts.join(', ')} (${legend}):`, ...lines].join('\n');
 }
 
 /**
