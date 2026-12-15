@@ -33,6 +33,20 @@ export function uriFragmentFields(uri: string): Record<string, string> {
 }
 
 /**
+ * The DDL source an ADT address lies in; undefined for an address outside any.
+ * A CDS entity is read through its DDL source, which older views name differently from the entity.
+ */
+export function ddlSourceOf(uri: string): string | undefined {
+  const source = /\/ddic\/ddl\/sources\/([^#/?]+)/u.exec(uri)?.[1];
+  if (!source) return undefined;
+  try {
+    return decodeURIComponent(source).toUpperCase();
+  } catch {
+    return source.toUpperCase();
+  }
+}
+
+/**
  * The function group an ADT address lies in; undefined for an address outside any.
  * A function module and an include of a group are reached through the group, which their names do not give away.
  */

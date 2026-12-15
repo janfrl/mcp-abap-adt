@@ -1,6 +1,7 @@
+import { AdtHttpError } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
 import { compactDataPreview } from '../lib/dataPreview.js';
-import { return_error, return_text, type ToolResult } from '../lib/result.js';
+import { errorText, return_error, return_text, type ToolResult } from '../lib/result.js';
 
 /**
  * A second line of defence, not the first. SAP wraps the statement in
@@ -26,6 +27,9 @@ export function assertSelectOnly(query: string): void {
     throw new Error('Semicolons are not part of ABAP SQL; pass a single SELECT statement.');
   }
 }
+
+/** How other dialects, and ABAP outside the SQL console, cap the rows of a SELECT. */
+const ROW_LIMIT = /\bup\s+to\s+\d+\s+rows\b|\blimit\s+\d+$|^select\s+top\s+\d+\b/iu;
 
 /** Queries run longer than metadata reads; grant them at least this much. */
 export const QUERY_TIMEOUT_FLOOR_MS = 60_000;
@@ -55,6 +59,10 @@ export async function handleExecuteQuery(
     });
     return return_text(compactDataPreview(response.data));
   } catch (error) {
+    // SAP refuses a row limit in the statement with a remark on grammar, which does not say what to do instead.
+    if (error instanceof AdtHttpError && ROW_LIMIT.test(args.query.trim())) {
+      return return_error(new Error(`${errorText(error)} Limit the rows with maxRows, not in the statement.`));
+    }
     return return_error(error);
   }
 }

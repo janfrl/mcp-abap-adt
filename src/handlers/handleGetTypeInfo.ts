@@ -27,10 +27,19 @@ function describe(label: string, xml: string): string {
     (packageName ? ` (package ${packageName})` : '') +
     (version && version !== 'active' ? ` [${version}]` : '');
 
+  // Who answers for the object and who touched it last: asked for often, and nowhere else to be had.
+  const responsible = attribute(root, 'responsible');
+  const changedBy = attribute(root, 'changedBy');
+  const changedAt = attribute(root, 'changedAt').slice(0, 10);
+  const people = [
+    responsible && `Responsible: ${responsible}`,
+    changedAt && `Last changed: ${changedAt}${changedBy ? ` by ${changedBy}` : ''}`,
+  ].filter(Boolean);
+
   // The fields sit one level down, in an element that only wraps them.
   const content = childElements(root).filter((element) => localName(element.name) !== 'packageRef');
   const fields = content.length === 1 ? elementLines(content[0]) : elementLines({ elements: content });
-  return [heading, ...fields].join('\n');
+  return [heading, ...people, ...fields].join('\n');
 }
 
 /**

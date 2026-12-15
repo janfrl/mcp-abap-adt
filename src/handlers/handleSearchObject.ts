@@ -1,24 +1,32 @@
 import convert from 'xml-js';
 
 import type { SapConnection } from '../connection/SapConnection.js';
-import { functionGroupOf } from '../lib/adtUri.js';
+import { ddlSourceOf, functionGroupOf } from '../lib/adtUri.js';
 import { attr, child } from '../lib/adtXml.js';
 import { asArray } from '../lib/dataPreview.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
 /**
  * One line per object found: type, name, package and description.
- * A function module or include also names its function group, without which it cannot be read.
+ * What an object is read through is named where its own name does not give it away: the function group of a function module, and the DDL source of a CDS entity that is called differently.
  */
 function formatSearch(xml: string, query: string, limit: number): string {
   const parsed = convert.xml2js(xml, { compact: true }) as any;
   const found = asArray<any>(child(child(parsed, 'objectReferences'), 'objectReference'));
   if (found.length === 0) return `No object matches "${query}".`;
   const lines = found.map((node) => {
+    const name = attr(node, 'name');
     const group = functionGroupOf(attr(node, 'uri'));
-    const where = [attr(node, 'packageName'), group && `function group ${group}`].filter(Boolean).join(', ');
+    const source = ddlSourceOf(attr(node, 'uri'));
+    const where = [
+      attr(node, 'packageName'),
+      group && `function group ${group}`,
+      source && source !== name.toUpperCase() && `DDL source ${source}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
     const description = attr(node, 'description');
-    return `${attr(node, 'type') || '?'} ${attr(node, 'name')}${where ? ` (${where})` : ''}${description ? `  ${description}` : ''}`;
+    return `${attr(node, 'type') || '?'} ${name}${where ? ` (${where})` : ''}${description ? `  ${description}` : ''}`;
   });
   // The search does not say how many objects match, only that it stopped at the limit.
   const header =
