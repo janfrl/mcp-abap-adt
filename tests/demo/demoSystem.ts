@@ -13,7 +13,7 @@ import { dataPreviewXml, runSelect, UnknownStatement, type DemoTable } from './s
  * A file under `system/all` answers on every system.
  * An answer that depends on the request is built from data.
  * The data preview runs the statement it is sent against the tables in `datapreview/`, the dictionary tables among them.
- * The list of check variants is filtered by the pattern asked for.
+ * The list of check variants and the quick search are filtered by the pattern asked for.
  *
  * Nothing here is taken from a real system.
  * Table names such as KNA1 are SAP's, so that an example reads at a glance; their fields are a handful, and every row is invented.
@@ -86,6 +86,41 @@ function variantList(names: string[], pattern: string): string {
   );
 }
 
+interface DemoObject {
+  type: string;
+  name: string;
+  package: string;
+  description: string;
+}
+
+/** What the quick search answers: the objects whose name matches the pattern, in which `*` stands for any text. */
+function searchResult(objects: DemoObject[], pattern: string, limit: number): string {
+  const [head, ...rest] = pattern.toUpperCase().split('*');
+  const matching = objects.filter((object) => {
+    if (rest.length === 0) return object.name.startsWith(head);
+    let from = head.length;
+    if (!object.name.startsWith(head)) return false;
+    for (const part of rest) {
+      const at = object.name.indexOf(part, from);
+      if (at < 0) return false;
+      from = at + part.length;
+    }
+    return true;
+  });
+  return (
+    '<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+    matching
+      .slice(0, limit)
+      .map(
+        (object) =>
+          `<adtcore:objectReference adtcore:uri="/sap/bc/adt/demo/${object.name.toLowerCase()}" adtcore:type="${object.type}" ` +
+          `adtcore:name="${object.name}" adtcore:packageName="${object.package}" adtcore:description="${object.description}"/>`,
+      )
+      .join('') +
+    '</adtcore:objectReferences>'
+  );
+}
+
 interface Answer {
   status?: number;
   body?: string;
@@ -149,6 +184,11 @@ export function createDemoLandscape(): DemoLandscape {
     }
     if (method === 'GET' && path === `atc/worklists/${WORKLIST_ID}`) {
       return fileOr(`atc/worklists/${lastRun.get(system) ?? ''}`);
+    }
+    if (method === 'GET' && path === 'repository/informationsystem/search') {
+      const objects = JSON.parse(answerFile(system, path) ?? '[]') as DemoObject[];
+      const limit = Number(url.searchParams.get('maxResults') ?? 100);
+      return { body: searchResult(objects, url.searchParams.get('query') ?? '', limit) };
     }
     if (method === 'GET' && path === 'discovery') {
       return { body: '<?xml version="1.0" encoding="utf-8"?><app:service xmlns:app="http://www.w3.org/2007/app"/>' };

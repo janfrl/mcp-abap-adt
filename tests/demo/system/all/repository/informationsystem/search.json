@@ -1,0 +1,9 @@
+[
+  { "type": "CLAS/OC", "name": "ZCL_ORDER_API", "package": "ZSALES", "description": "Sales order API" },
+  { "type": "CLAS/OC", "name": "ZCL_ORDER_IMPORT", "package": "ZSALES", "description": "Sales order import" },
+  { "type": "CLAS/OC", "name": "ZCL_PRICING", "package": "ZSALES", "description": "Pricing" },
+  { "type": "CLAS/OC", "name": "ZCL_SALES_ORDER", "package": "ZSALES", "description": "Sales order" },
+  { "type": "DDLS/DF", "name": "ZI_CUSTOMER_COUNTRY", "package": "ZSALES", "description": "Customer and country" },
+  { "type": "DDLS/DF", "name": "ZI_SALESORDER", "package": "ZSALES", "description": "Sales order" },
+  { "type": "PROG/P", "name": "ZSALES_ORDER_REPORT", "package": "ZSALES", "description": "Sales order report" }
+]
