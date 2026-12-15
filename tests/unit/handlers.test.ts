@@ -87,7 +87,6 @@ describe('ADT paths', () => {
       (c) => handleGetCDSView(c, { cds_view_name: 'i_currency' }),
       '/sap/bc/adt/ddic/ddl/sources/I_CURRENCY/source/main',
     ],
-    ['GetTypeInfo', (c) => handleGetTypeInfo(c, { type_name: 'ZDOM' }), '/sap/bc/adt/ddic/domains/ZDOM/source/main'],
     [
       'GetBehaviorDefinition',
       (c) => handleGetBehaviorDefinition(c, { behavior_definition_name: 'z_ent' }),
@@ -177,28 +176,62 @@ describe('RAP endpoints missing on older systems', () => {
 });
 
 describe('GetTypeInfo', () => {
-  it('tries the data element endpoint when the name is not a domain', async () => {
+  const domain = '<?xml version="1.0"?><doma:domain xmlns:doma="http://www.sap.com/dictionary/domain" name="ZD"/>';
+  const element = '<?xml version="1.0"?><blue:wbobj xmlns:blue="http://www.sap.com/wbobj/dictionary/dtel" name="ZD"/>';
+  const missing = { status: 404, body: 'No suitable resource found' };
+
+  it('returns the domain and the data element where one name is both', async () => {
     const { result, calls } = await callHandler(
-      (c) => handleGetTypeInfo(c, { type_name: 'ZDE' }),
-      (call) => (call.url.pathname.includes('/domains/') ? { status: 404, body: 'no' } : { body: '<de/>' }),
+      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
+      (call) => ({ body: call.url.pathname.includes('/domains/') ? domain : element }),
     );
 
     expect(result.isError).toBe(false);
-    expect(textOf(result)).toBe('<de/>');
+    expect(textOf(result)).toBe('<doma:domain name="ZD"/>\n<blue:wbobj name="ZD"/>');
     expect(calls.map((call) => call.url.pathname)).toEqual([
-      '/sap/bc/adt/ddic/domains/ZDE/source/main',
-      '/sap/bc/adt/ddic/dataelements/ZDE',
+      '/sap/bc/adt/ddic/domains/ZD',
+      '/sap/bc/adt/ddic/dataelements/ZD',
     ]);
   });
 
-  it('reports the second failure when the name is neither', async () => {
+  it('returns a domain that no data element is named after', async () => {
     const { result } = await callHandler(
-      (c) => handleGetTypeInfo(c, { type_name: 'NOPE' }),
-      () => ({ status: 404, body: 'not a data element either' }),
+      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
+      (call) => (call.url.pathname.includes('/domains/') ? { body: domain } : missing),
+    );
+
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toBe('<doma:domain name="ZD"/>');
+  });
+
+  it('returns a data element that no domain is named after', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
+      (call) => (call.url.pathname.includes('/domains/') ? missing : { body: element }),
+    );
+
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toBe('<blue:wbobj name="ZD"/>');
+  });
+
+  it('says that the name is neither', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTypeInfo(c, { type_name: 'nope' }),
+      () => missing,
     );
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('not a data element either');
+    expect(textOf(result)).toBe('Error: No domain and no data element is named NOPE.');
+  });
+
+  it('reports a failure that is not about the name', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
+      (call) => (call.url.pathname.includes('/domains/') ? missing : { status: 403, body: 'No authorization' }),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Error: No authorization');
   });
 });
 

@@ -162,7 +162,7 @@
     },
     {
       "name": "GetTypeInfo",
-      "description": "Retrieve an ABAP domain or, where no domain has the name, a data element.",
+      "description": "Retrieve an ABAP domain or data element; both, where one name is both.",
       "arguments": [
         {
           "name": "type_name",

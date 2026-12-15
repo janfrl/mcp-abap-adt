@@ -186,7 +186,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetTypeInfo',
-    'Retrieve an ABAP domain or, where no domain has the name, a data element.',
+    'Retrieve an ABAP domain or data element; both, where one name is both.',
     { type_name: z.string() },
     handleGetTypeInfo,
   ),
