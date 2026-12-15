@@ -15,6 +15,12 @@ async function findFunctionGroup(connection: SapConnection, functionName: string
     query: { operation: 'quickSearch', query: functionName, objectType: 'FUGR/FF', maxResults: 20 },
   });
   const parsed = convert.xml2js(response.data, { compact: true }) as any;
+  // Anything but a list must not read as "no such function module".
+  if (!child(parsed, 'objectReferences')) {
+    throw new Error(
+      `The function group of ${functionName.toUpperCase()} could not be looked up: SAP did not answer the search with a list of objects. Pass function_group.`,
+    );
+  }
   const found = asArray<any>(child(child(parsed, 'objectReferences'), 'objectReference'));
   const wanted = functionName.toUpperCase();
   const hit = found.find((node) => attr(node, 'type') === 'FUGR/FF' && attr(node, 'name').toUpperCase() === wanted);

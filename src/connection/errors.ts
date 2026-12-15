@@ -11,7 +11,31 @@ export class AdtHttpError extends Error {
   }
 }
 
+/**
+ * Whether ADT said that the object asked for does not exist.
+ * A 404 that comes as a web page says something else: the address leads to no ADT service, so nothing was looked up.
+ */
+export function isObjectNotFound(error: unknown, ...alsoStatus: number[]): boolean {
+  if (!(error instanceof AdtHttpError)) return false;
+  if (error.status !== 404 && !alsoStatus.includes(error.status)) return false;
+  return !error.body.startsWith(HTML_PAGE);
+}
+
 /** The request ran out of its time budget before SAP answered. */
+/**
+ * A page where ADT data was asked for, answered with a status that says all is well.
+ * Some systems answer a session they no longer accept this way, and a wrong address leads to one too.
+ */
+export class AdtHtmlPageError extends Error {
+  constructor(system: string, summary: string) {
+    super(
+      `System "${system}": ${summary} It came with status 200, which is how some systems answer a session or credentials ` +
+        'they do not accept; an address that does not lead to ADT looks the same.',
+    );
+    this.name = 'AdtHtmlPageError';
+  }
+}
+
 export class AdtTimeoutError extends Error {
   constructor(
     readonly systemName: string,
@@ -63,10 +87,12 @@ export function findHttpStatus(error: unknown, status: number, depth = 0): AdtHt
  * Returns undefined for anything that is not an HTML document, in particular
  * for ADT's XML exception bodies, which are worth keeping whole.
  */
+const HTML_PAGE = 'SAP answered with an HTML page instead of an ADT response';
+
 export function summarizeHtmlPage(body: string): string | undefined {
   if (!/^\s*(?:<!doctype\b|<html[\s>])/iu.test(body)) return undefined;
   const title = /<title>([^<]*)<\/title>/iu.exec(body)?.[1]?.trim();
-  return `SAP answered with an HTML page instead of an ADT response${title ? `: "${title}"` : ''}.`;
+  return `${HTML_PAGE}${title ? `: "${title}"` : ''}.`;
 }
 
 /** TLS handshake failures that a per-system `allowSelfSigned` would resolve. */

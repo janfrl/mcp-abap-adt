@@ -1,7 +1,8 @@
 import convert from 'xml-js';
 
-import { AdtHttpError } from '../connection/errors.js';
+import { isObjectNotFound } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
+import { unrecognized } from '../lib/adtXml.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
 /** How many types the header counts. */
@@ -31,6 +32,16 @@ function formatPackage(
   return [`${name.toUpperCase()}: ${total}${cut}. By type: ${named.join(', ')}.`, ...lines].join('\n');
 }
 
+/** Whether SAP describes the package: only its description says yes, and only its "not found" says no. */
+async function packageExists(connection: SapConnection, name: string): Promise<'yes' | 'no' | 'unclear'> {
+  try {
+    const described = await connection.request(`/sap/bc/adt/packages/${encodeURIComponent(name)}`);
+    return described.data.trim() === '' ? 'unclear' : 'yes';
+  } catch (error) {
+    return isObjectNotFound(error) ? 'no' : 'unclear';
+  }
+}
+
 export async function handleGetPackage(
   connection: SapConnection,
   args: { package_name: string; max_results?: number },
@@ -58,14 +69,13 @@ export async function handleGetPackage(
         description: String(node.DESCRIPTION?._text ?? ''),
       }));
 
-    // SAP answers with an empty list for a package it does not know, which would read as an empty package.
+    // SAP answers a package it does not know with nothing at all, which would read as a package without objects.
     if (objects.length === 0) {
-      try {
-        await connection.request(`/sap/bc/adt/packages/${encodeURIComponent(args.package_name)}`);
-      } catch (error) {
-        if (error instanceof AdtHttpError && error.status === 404) {
-          throw new Error(`No package is named ${args.package_name.toUpperCase()}.`, { cause: error });
-        }
+      const there = await packageExists(connection, args.package_name);
+      if (there === 'no') throw new Error(`No package is named ${args.package_name.toUpperCase()}.`);
+      // Without a tree, "no objects" is said only of a package SAP has just described.
+      if (!result['asx:abap'] && (there !== 'yes' || response.data.trim() !== '')) {
+        return return_text(unrecognized(response.data, 'the objects of a package'));
       }
     }
 

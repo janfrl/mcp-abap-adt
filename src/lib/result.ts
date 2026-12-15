@@ -13,7 +13,10 @@ export function return_text(text: string): ToolResult {
 }
 
 export function return_response(response: { data: string }): ToolResult {
-  return return_text(response.data);
+  // An empty text reads as a failed call to some clients and as nothing at all to a model.
+  return return_text(
+    response.data.trim() === '' ? '(SAP returned no text for this object: its source is empty.)' : response.data,
+  );
 }
 
 /** What went wrong, in the words worth showing: ADT puts a readable explanation in the error body, which says more than the status line. */

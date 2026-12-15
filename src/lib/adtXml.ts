@@ -35,6 +35,18 @@ export function leanXml(xml: string): string {
     .replaceAll(/\s+xmlns(?::[\w-]+)?="[^"]*"/gu, '');
 }
 
+/**
+ * What to answer where SAP sent something a tool does not recognise.
+ * Text is passed on as it came, so that an answer in a shape this server has not met is not lost.
+ * No text at all is an error: passed on, it would read as a result that happens to be empty.
+ */
+export function unrecognized(answer: string, expected: string): string {
+  if (answer.trim() === '') {
+    throw new Error(`SAP answered without content where ${expected} was expected, so this is not a result.`);
+  }
+  return leanXml(answer);
+}
+
 /** What an exception type means, for the answers in which SAP sends a message key instead of a sentence. */
 const PLAIN: Record<string, string | undefined> = {
   ExceptionResourceNotFound: 'The system has no object of this kind with this name.',

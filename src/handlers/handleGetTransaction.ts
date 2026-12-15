@@ -1,6 +1,6 @@
-import { AdtHttpError } from '../connection/errors.js';
+import { isObjectNotFound } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
-import { leanXml } from '../lib/adtXml.js';
+import { unrecognized } from '../lib/adtXml.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 import { attribute, childElements, childNamed, localName, rootElement } from '../lib/xmlLines.js';
 
@@ -16,7 +16,7 @@ function describe(xml: string): string {
   const root = rootElement(xml);
   const object = childNamed(root, 'object');
   const name = attribute(object, 'name');
-  if (!name) return leanXml(xml);
+  if (!name) return unrecognized(xml, 'a transaction');
 
   const type = attribute(object, 'type');
   const title = attribute(object, 'text');
@@ -49,7 +49,7 @@ export async function handleGetTransaction(
     return return_text(describe(response.data));
   } catch (error) {
     // The name is all that varies in this request, and SAP answers an unknown one with "semantic errors".
-    const unknown = error instanceof AdtHttpError && (error.status === 422 || error.status === 404);
+    const unknown = isObjectNotFound(error, 422);
     return return_error(unknown ? new Error(`No transaction is named ${name}.`) : error);
   }
 }

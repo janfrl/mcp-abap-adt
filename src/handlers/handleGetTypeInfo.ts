@@ -1,6 +1,6 @@
-import { AdtHttpError } from '../connection/errors.js';
+import { isObjectNotFound } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
-import { leanXml } from '../lib/adtXml.js';
+import { unrecognized } from '../lib/adtXml.js';
 import { errorText, return_error, return_text, type ToolResult } from '../lib/result.js';
 import { attribute, childElements, childNamed, elementLines, localName, rootElement } from '../lib/xmlLines.js';
 
@@ -16,7 +16,7 @@ const KINDS = [
 function describe(label: string, xml: string): string {
   const root = rootElement(xml);
   const name = attribute(root, 'name');
-  if (!root || !name) return leanXml(xml);
+  if (!root || !name) return unrecognized(xml, 'a domain or data element');
 
   const description = attribute(root, 'description');
   const packageName = attribute(childNamed(root, 'packageRef'), 'name');
@@ -60,7 +60,7 @@ export async function handleGetTypeInfo(connection: SapConnection, args: { type_
     } catch (error) {
       failures.push(error);
       notes.push(
-        error instanceof AdtHttpError && error.status === 404
+        isObjectNotFound(error)
           ? `No ${kind.noun} is named ${shown}.`
           : `The ${kind.noun} could not be read: ${errorText(error)}`,
       );
@@ -70,6 +70,6 @@ export async function handleGetTypeInfo(connection: SapConnection, args: { type_
   if (found.length > 0) return return_text([found.join('\n\n'), ...notes].join('\n'));
 
   // Anything but "not found" says more than that the name is unknown: no authorization, no connection.
-  const other = failures.find((failure) => !(failure instanceof AdtHttpError && failure.status === 404));
+  const other = failures.find((failure) => !isObjectNotFound(failure));
   return return_error(other ?? new Error(`No domain and no data element is named ${shown}.`));
 }

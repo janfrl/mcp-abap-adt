@@ -582,7 +582,7 @@ describe('GetWhereUsed', () => {
 
     expect(textOf(result)).toBe(
       [
-        '1 usages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        '1 usage (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
         'PROG/P ZCALLER1 (ZPKG1) [used]: programs/programs/ZCALLER1',
       ].join('\n'),
     );
@@ -1397,14 +1397,35 @@ describe('an unknown object is not mistaken for an empty answer', () => {
     const { result, calls } = await callHandler(
       (c) => handleGetPackage(c, { package_name: 'znope' }),
       (call) =>
+        // What a real system sends for a package it does not know: status 200 and nothing else.
         call.url.pathname.endsWith('/nodestructure')
-          ? { body: '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values/></asx:abap>' }
+          ? { body: '' }
           : { status: 404, body: adtException('Error while importing object ZNOPE from the database') },
     );
 
     expect(calls[1].url.pathname).toBe('/sap/bc/adt/packages/znope');
     expect(result.isError).toBe(true);
     expect(textOf(result)).toBe('Error: No package is named ZNOPE.');
+  });
+
+  it('says "no objects" of a package SAP describes and lists nothing for', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetPackage(c, { package_name: 'zempty' }),
+      (call) => (call.url.pathname.endsWith('/nodestructure') ? { body: '' } : { body: '<pak:package/>' }),
+    );
+
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toBe('ZEMPTY: no objects.');
+  });
+
+  it('claims no empty package where SAP answers nothing to either question', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetPackage(c, { package_name: 'zpkg' }),
+      () => ({ body: '' }),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('SAP answered without content');
   });
 
   it('says that an object does not exist, where SAP lists no usages for it', async () => {

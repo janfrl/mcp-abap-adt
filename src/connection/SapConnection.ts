@@ -7,6 +7,7 @@ import type { SystemConfig } from '../config/schema.js';
 import { debugEnabled, logDebug, logWarn } from '../lib/log.js';
 import { ensureSystemTrustStore } from '../lib/trustStore.js';
 import {
+  AdtHtmlPageError,
   AdtHttpError,
   AdtTimeoutError,
   describeTlsFailure,
@@ -124,6 +125,13 @@ export class SapConnection {
     try {
       return await this.#requestOnce(path, options);
     } catch (error) {
+      if (error instanceof AdtHtmlPageError) {
+        // With a session, the page is most likely about that session: drop it and ask once more, as after a 401.
+        if (!hadSession) throw error;
+        this.#resetSession();
+        logWarn(`system "${this.name}" answered with an HTML page; dropped the session and retrying once.`);
+        return this.#requestOnce(path, options);
+      }
       if (!findHttpStatus(error, 401)) throw error;
       // Any 401 empties the credential cache, so the next attempt re-reads the
       // keychain or the environment. A rotated password then heals on the next
@@ -233,7 +241,8 @@ export class SapConnection {
       }
       // A timeout during the prime is the query being slow, not a token
       // problem; wrapping it as one sent a user chasing the wrong cause.
-      if (error instanceof AdtTimeoutError) throw error;
+      // A page instead of an answer is no token problem either.
+      if (error instanceof AdtTimeoutError || error instanceof AdtHtmlPageError) throw error;
       throw new Error(
         `Could not obtain a CSRF token for system "${this.name}": ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
@@ -271,8 +280,14 @@ export class SapConnection {
       });
       this.#storeCookies(response.headers);
       this.#trace(options.method, path, started, response.status);
-      return { status: response.status, headers: response.headers, data: response._data ?? '' };
+      const data = response._data ?? '';
+      // No ADT answer is a web page. Passed on, a logon page would be read as source code, or as a list without entries.
+      const contentType = response.headers.get('content-type') ?? '';
+      const page = contentType === '' || contentType.includes('html') ? summarizeHtmlPage(data) : undefined;
+      if (page) throw new AdtHtmlPageError(this.name, page);
+      return { status: response.status, headers: response.headers, data };
     } catch (error) {
+      if (error instanceof AdtHtmlPageError) throw error;
       const mapped = this.#mapError(error, path, options.timeoutMs ?? this.config.timeoutMs);
       this.#trace(options.method, path, started, mapped instanceof AdtHttpError ? mapped.status : 'failed');
       throw mapped;

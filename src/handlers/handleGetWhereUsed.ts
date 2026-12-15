@@ -1,9 +1,9 @@
 import convert from 'xml-js';
 
-import { AdtHttpError } from '../connection/errors.js';
+import { isObjectNotFound } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
 import { uriFragmentFields } from '../lib/adtUri.js';
-import { attr, child } from '../lib/adtXml.js';
+import { attr, child, unrecognized } from '../lib/adtXml.js';
 import { asArray } from '../lib/dataPreview.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
@@ -128,7 +128,7 @@ function formatUsageReferences(result: UsageResult, limit: number): string {
   if (references.length === 0) return `No usages found.${grouping}`;
 
   const shown = references.slice(0, limit);
-  const counts = [`${references.length} usages`];
+  const counts = [`${references.length} ${references.length === 1 ? 'usage' : 'usages'}`];
   if (shown.length < references.length) counts.push(`showing the first ${shown.length}`);
 
   const lines = shown.map((r) => {
@@ -147,7 +147,7 @@ async function exists(connection: SapConnection, uri: string): Promise<boolean> 
     await connection.request(uri);
     return true;
   } catch (error) {
-    return !(error instanceof AdtHttpError && error.status === 404);
+    return !isObjectNotFound(error);
   }
 }
 
@@ -176,7 +176,7 @@ export async function handleGetWhereUsed(
     });
 
     const result = parseUsageReferences(response.data);
-    if (!result) return return_text(response.data);
+    if (!result) return return_text(unrecognized(response.data, 'a where-used list'));
     // SAP answers with an empty list for an object it does not know, which would read as "nothing uses it".
     if (result.references.length === 0 && result.omitted === 0 && !(await exists(connection, uri))) {
       throw new Error(`No ${KIND[args.object_type]} is named ${args.object_name.toUpperCase()}.`);

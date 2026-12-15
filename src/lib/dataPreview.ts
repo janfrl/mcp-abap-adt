@@ -1,5 +1,7 @@
 import convert from 'xml-js';
 
+import { unrecognized } from './adtXml.js';
+
 export interface DataPreviewResult {
   columns: string[];
   rows: string[][];
@@ -117,5 +119,5 @@ export function formatDataPreview(result: DataPreviewResult): string {
  */
 export function compactDataPreview(xml: string): string {
   const parsed = parseDataPreview(xml);
-  return parsed ? formatDataPreview(parsed) : xml;
+  return parsed ? formatDataPreview(parsed) : unrecognized(xml, 'a result set');
 }
