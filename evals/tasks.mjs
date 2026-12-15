@@ -142,6 +142,14 @@ export const tasks = [
     args: { function_name: '^Z_CALC_PRICE$', function_group: '^ZPRICING$' },
   },
   {
+    id: 'function-module-without-group',
+    kind: 'choice',
+    // The group is the server's to find: a search or a query for it first is a detour.
+    prompt: 'Was macht der Funktionsbaustein Z_CALC_PRICE, und welche Parameter hat er?',
+    first: ['GetFunction'],
+    args: { function_name: '^Z_CALC_PRICE$' },
+  },
+  {
     id: 'function-group',
     kind: 'choice',
     prompt: 'Zeig mir den Quelltext der Funktionsgruppe ZPRICING.',
