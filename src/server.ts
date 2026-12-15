@@ -110,18 +110,13 @@ function defineTool<Shape extends z.ZodRawShape>(
   ) => Promise<ToolResult>,
   options: { leavesTrace?: boolean } = {},
 ): ToolDefinition {
-  return {
-    name,
-    description,
-    inputSchema,
-    handler: (connection, args, rules, context) => handler(connection, withoutBlanks(args), rules, context),
-    leavesTrace: options.leavesTrace ?? false,
-  };
+  return { name, description, inputSchema, handler, leavesTrace: options.leavesTrace ?? false };
 }
 
 /**
  * The arguments without the blanks a caller left around a name, which SAP takes as part of it.
  * Source text stays as it came.
+ * Done once, before the rules see a call: what is checked and what is read must be the same name.
  */
 function withoutBlanks<Args extends Record<string, unknown>>(args: Args): Args {
   const entries = Object.entries(args).map(([key, value]) => [
@@ -443,11 +438,12 @@ export function createServer(registry: ConnectionRegistry, deps: ServerDeps = {}
         annotations: tool.leavesTrace ? LEAVES_TRACE_ANNOTATIONS : READ_ONLY_ANNOTATIONS,
       },
       async (args) => {
-        const { system, ...rest } = (args ?? {}) as { system?: string } & Record<string, unknown>;
+        const { system, ...given } = (args ?? {}) as { system?: string } & Record<string, unknown>;
+        const rest = withoutBlanks(given);
         try {
           // Selecting an unknown system is a user mistake, not a protocol
           // failure, so it comes back as a readable tool error.
-          const connection = registry.get(system);
+          const connection = registry.get(system?.trim() || undefined);
           const rules = registry.rulesFor(connection.name);
           // Enforced here rather than in the handlers, so no tool can forget it.
           const tables = tablesOf(tool.name, rest);

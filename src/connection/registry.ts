@@ -115,17 +115,22 @@ export class ConnectionRegistry {
   }
 
   get(systemName?: string): SapConnection {
-    const name = systemName ?? this.config.defaultSystem;
-    if (!name) {
+    const wanted = systemName ?? this.config.defaultSystem;
+    if (!wanted) {
       throw new UnknownSystemError(
         `No system was given and no default system is configured. ${this.#available()} ` +
           'Pass the "system" argument, or set a default: mcp-abap-adt default <name>',
       );
     }
 
-    const system = this.config.systems.get(name);
-    if (!system) {
-      throw new UnknownSystemError(`Unknown system "${name}". ${this.#available()}`);
+    // A name is written in another case more often than it is wrong.
+    // The connection carries the configured spelling, which is what the rules of a system are looked up by.
+    const name = this.config.systems.has(wanted)
+      ? wanted
+      : this.systemNames.find((known) => known.toLowerCase() === wanted.toLowerCase());
+    const system = name === undefined ? undefined : this.config.systems.get(name);
+    if (name === undefined || !system) {
+      throw new UnknownSystemError(`Unknown system "${wanted}". ${this.#available()}`);
     }
 
     let connection = this.#connections.get(name);

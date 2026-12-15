@@ -394,6 +394,30 @@ describe('rules over the protocol', () => {
     expect(allowed.isError).toBe(false);
   });
 
+  it('applies the rules of a system whose name is written in another case', async () => {
+    const client = await connectRestricted({
+      dev: restricted('dev', {}),
+      qas: restricted('qas', { tools: { deny: ['GetProgram'] } }),
+    });
+
+    const refused = await client.callTool({ name: 'GetProgram', arguments: { program_name: 'ZFOO', system: ' QAS ' } });
+
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toBe('Error: GetProgram is switched off for system "qas" by the configuration.');
+  });
+
+  it('checks the table that is read, whatever blanks and case it is named with', async () => {
+    const client = await connectRestricted({ dev: restricted('dev', { tables: { allow: ['S*'] } }) });
+
+    const denied = await client.callTool({ name: 'GetTableContents', arguments: { table_name: ' usr02\n' } });
+    expect(denied.isError).toBe(true);
+    expect(textOf(denied)).toMatch(/USR02/iu);
+
+    const allowed = await client.callTool({ name: 'GetTableContents', arguments: { table_name: ' sflight ' } });
+    // Past the rules: what stops it is the stand-in for SAP, which hands out no token.
+    expect(textOf(allowed)).toContain('CSRF token');
+  });
+
   it('checks every table a query reads, and refuses a query it cannot read', async () => {
     const client = await connectRestricted({ dev: restricted('dev', { tables: { allow: ['S*'] } }) });
 
