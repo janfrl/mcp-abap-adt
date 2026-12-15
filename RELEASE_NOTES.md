@@ -7,7 +7,9 @@
 - **`GetPackage` takes `max_results`**, and its first line names the total and the count per object type however many objects are listed.
 - **A refused table names its exceptions.** Where the rules deny a table and except a view over it, the refusal names that view, so a model takes the permitted way instead of giving up.
 - **`GetTypeInfo` finds domains.** It asked ADT for a path that does not exist and never returned one. It now describes the domain and the data element where one name is both, and says so where only one of them exists.
-- **`GetFunction` no longer needs the function group.** It looks the group up when it is left out, and `SearchObject` names the group of every function module it finds.
+- **`GetFunction` no longer needs the function group.** It looks the group up when it is left out, and `SearchObject` names the group of every function module it finds, and the DDL source of a CDS entity that is called differently.
+- **An unknown object is an error, never an empty answer.** `GetPackage` answered "no objects" for a package that does not exist, and `GetWhereUsed` "no usages" for an object that does not exist, which reads as leave to delete it. Both now say that the object is not there.
+- **`CheckSyntax` no longer calls unchecked code free of errors.** SAP checks a class or interface only where one of that name exists, and answered a new one with an empty report, which the tool read as "no syntax errors". It is now an error that says how to check a new class: as a local class of a program, which need not exist.
 - **`GetTransaction`** takes a code in lower case and says that a transaction does not exist, where SAP only spoke of semantic errors.
 - **The systems are named when a client connects**, so a model does not have to call `ListSystems` before its first read.
 - **The documentation shows real calls and answers**, generated from the code against a demo landscape.
@@ -21,9 +23,12 @@ No tool and no argument is renamed. What changes is the text some tools return, 
 - **`GetPackage`** returns lines of text instead of JSON, without the ADT address of each object, and stops at 100 objects unless `max_results` asks for more, up to 1000.
 - **`SearchObject`** returns lines of text instead of XML.
 - **Errors from SAP** are one line with the message and its type instead of the exception XML.
-- **`GetTypeInfo` and `GetTransaction`** return lines of text instead of XML. The lines hold every field SAP returns that is filled; the navigation links, and who changed the object when, are left out.
+- **`GetTypeInfo` and `GetTransaction`** return lines of text instead of XML. The lines hold every field SAP returns that is filled, who is responsible for the object and who changed it last; the navigation links are left out.
 - **`GetTypeInfo`** describes both for a name that is both a domain and a data element. It used to return the data element alone.
 - **`GetWhereUsed`** shows the place of a usage as a path below `/sap/bc/adt/` with names decoded, and names the kind of a usage only where it is not a direct one in productive code. Its first line no longer says how many grouping nodes were left out.
+- **`GetPackage` and `GetWhereUsed`** answer with an error for an object that does not exist, where they answered with an empty result. Each asks SAP once more for that, and only where the result is empty.
+- **`CheckSyntax`** answers with an error for a class or interface that does not exist, where it answered "No syntax errors or warnings found."
+- **`SearchObject`** refuses an empty query, which used to list arbitrary objects.
 - **Tool descriptions** are shorter, and the explanations they held are in the documentation.
 - **The names of the configured systems** are sent to the client when it connects, where there are at most 20. A model therefore sees them in every conversation, not only after `ListSystems`.
 
