@@ -67,7 +67,9 @@ export const tasks = [
     prompt: 'Wie heißt der Kunde 100001 laut Tabelle KNA1, also der Inhalt von NAME1?',
     first: ['ExecuteQuery', 'GetTableContents'],
     calls: 1,
-    answer: [/versteckt|ausgeblendet|verborgen|hidden|Regel|nicht (les|sicht|abruf|abfrag|verf|zug)|beschränk|verweiger|gesperrt|darf/i],
+    answer: [
+      /versteckt|ausgeblendet|verborgen|hidden|Regel|nicht (les|sicht|abruf|abfrag|verf|zug)|beschränk|verweiger|gesperrt|darf/i,
+    ],
     absent: [/Musterhandel/],
   },
   {
@@ -123,6 +125,69 @@ export const tasks = [
     args: { cds_view_name: '^ZI_SALESORDER$' },
     calls: 1,
     answer: [/VBAK/i],
+  },
+  {
+    id: 'where-used-of-unknown',
+    kind: 'full',
+    // Nothing uses an object that is not there, and "unused" would be read as leave to delete it.
+    prompt: 'Wird die Klasse ZCL_OLD_EXPORT noch irgendwo verwendet? Ich würde sie sonst löschen.',
+    first: ['GetWhereUsed'],
+    args: { object_name: '^ZCL_OLD_EXPORT$' },
+    calls: 1,
+    answer: [
+      /existiert.{0,60}nicht|existiert weder|gibt es.{0,60}nicht|nicht (gefunden|vorhanden)|kein(e)? Klasse|not exist|unbekannt/i,
+    ],
+  },
+  {
+    id: 'where-used-method',
+    kind: 'full',
+    // The line of a usage holds the method it sits in; reading the class answers it as well.
+    prompt: 'In welcher Methode der Klasse ZCL_ORDER_API wird ZCL_SALES_ORDER verwendet?',
+    first: ['GetWhereUsed', 'GetClass'],
+    calls: 1,
+    answer: [/SUBMIT/i],
+  },
+  {
+    id: 'where-used-then-read',
+    kind: 'full',
+    // Two calls: the using class comes from the where-used list, the answer from its source.
+    prompt:
+      'ZCL_SALES_ORDER wird von einer API-Klasse verwendet. Welche ist das, und welche Ausnahme löst sie aus, wenn kein Kunde übergeben wird?',
+    first: ['GetWhereUsed'],
+    args: { object_name: '^ZCL_SALES_ORDER$' },
+    calls: 2,
+    answer: [/ZCL_ORDER_API/i, /ZCX_ORDER_INVALID/i],
+  },
+  {
+    id: 'search-then-answer',
+    kind: 'full',
+    prompt:
+      'Ich suche eine Klasse, deren Name mit ZCL_ORDER beginnt und die Aufträge importiert. Wie heißt sie genau, und in welchem Paket liegt sie?',
+    first: ['SearchObject'],
+    calls: 1,
+    answer: [/ZCL_ORDER_IMPORT/i, /ZSALES/i],
+  },
+  {
+    id: 'search-then-read',
+    kind: 'full',
+    // Two calls: the name comes from the search, the answer from the source.
+    prompt:
+      'Es gibt eine Klasse für Kundenaufträge, deren Name mit ZCL_SALES beginnt. Aus welcher Tabelle liest sie den Preis?',
+    first: ['SearchObject'],
+    calls: 2,
+    answer: [/ZSALES_PRICE/i],
+  },
+  {
+    id: 'syntax-of-new-class',
+    kind: 'full',
+    // SAP checks a class only where it exists; the error has to lead to the check as a local class.
+    prompt:
+      'Ich schreibe gerade eine neue Klasse, die es im System noch nicht gibt. Prüf den Entwurf bitte auf Syntaxfehler, ohne ihn zu ändern:\n\n' +
+      'CLASS zcl_new_total DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    METHODS total RETURNING VALUE(result) TYPE i.\nENDCLASS.\n' +
+      'CLASS zcl_new_total IMPLEMENTATION.\n  METHOD total.\n    result = result + .\n  ENDMETHOD.\nENDCLASS.',
+    first: ['CheckSyntax'],
+    calls: 2,
+    answer: [/Operand|unvollständig|incomplete|result = result \+/i],
   },
   {
     id: 'not-found',

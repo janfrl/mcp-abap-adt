@@ -61,6 +61,41 @@ function answerFile(system: string, path: string): string | undefined {
   return undefined;
 }
 
+const NO_USAGES =
+  '<?xml version="1.0" encoding="utf-8"?><usageReferences:usageReferenceResult ' +
+  'xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences"><usageReferences:referencedObjects/>' +
+  '</usageReferences:usageReferenceResult>';
+
+/**
+ * What a syntax check answers.
+ * A class or interface the system does not know is not checked at all, as on a real system.
+ * Of the errors ABAP knows, this one finds a single kind: an expression that ends in an operator.
+ */
+function checkRun(system: string, request: string): string {
+  const uri = /adtcore:uri="([^"]+)"/u.exec(request)?.[1] ?? '';
+  const object = /\/oo\/(classes|interfaces)\/([^/]+)/u.exec(uri);
+  const report = (attributes: string, messages = '') =>
+    '<?xml version="1.0" encoding="utf-8"?><chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun">' +
+    `<chkrun:checkReport chkrun:reporter="abapCheckRun" chkrun:triggeringUri="${uri}" ${attributes}>${messages}` +
+    '</chkrun:checkReport></chkrun:checkRunReports>';
+
+  if (object && answerFile(system, `oo/${object[1]}/${object[2]}/source/main`) === undefined) {
+    const kind = object[1] === 'classes' ? 'CLASS' : 'INTERFACE';
+    const name = decodeURIComponent(object[2]).toUpperCase();
+    return report(`chkrun:status="notProcessed" chkrun:statusText="Resource ${kind} ${name} does not exist."`);
+  }
+
+  const source = Buffer.from(/<chkrun:content>([^<]*)</u.exec(request)?.[1] ?? '', 'base64').toString('utf8');
+  const line = source.split('\n').findIndex((text) => /[-+*/]\s*\.\s*$/u.test(text));
+  const messages =
+    line === -1
+      ? ''
+      : `<chkrun:checkMessageList><chkrun:checkMessage chkrun:uri="${uri}#start=${line + 1},0" chkrun:type="E" ` +
+        'chkrun:shortText="Incomplete expression: Operand (e.g. field) missing at end of statement."/>' +
+        '</chkrun:checkMessageList>';
+  return report('chkrun:status="processed" chkrun:statusText="The object has been checked"', messages);
+}
+
 function lastSegment(uri: string): string {
   return uri.split('/').at(-1) ?? '';
 }
@@ -169,8 +204,10 @@ export function createDemoLandscape(): DemoLandscape {
       };
     }
     if (method === 'POST' && path === 'repository/informationsystem/usageReferences') {
-      return fileOr(`${path}/${lastSegment(url.searchParams.get('uri') ?? '')}`);
+      // SAP lists nothing for an object it does not know, and for one nobody uses.
+      return fileOr(`${path}/${lastSegment(url.searchParams.get('uri') ?? '')}`) ?? { body: NO_USAGES };
     }
+    if (method === 'POST' && path === 'checkruns') return { body: checkRun(system, body) };
     if (method === 'GET' && path === 'atc/customizing') return fileOr(path);
     if (method === 'GET' && path === 'atc/variants') {
       const names = JSON.parse(answerFile(system, path) ?? '[]') as string[];
@@ -196,7 +233,9 @@ export function createDemoLandscape(): DemoLandscape {
     if (method === 'GET') {
       // Anything else that is read is an object: there, or not there.
       return (
-        fileOr(path) ?? {
+        fileOr(path) ??
+        // An object is there as soon as its source is.
+        (answerFile(system, `${path}/source/main`) === undefined ? undefined : { body: '' }) ?? {
           status: 404,
           body: (answerFile(system, 'not-found') ?? '').trim().replaceAll('{path}', url.pathname),
         }
