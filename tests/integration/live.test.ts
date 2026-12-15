@@ -223,6 +223,7 @@ describe.skipIf(!runLive)('live ADT integration', { timeout: 120_000 }, () => {
       const result = await handleGetAtcFindings(connection, {
         object_type: 'program',
         object_name: 'RSABAPPROGRAM',
+        max_findings: 5,
       });
       console.log('\n=== GetAtcFindings (system default variant) ===\n' + result.content[0].text);
       expectTextResult(result);

@@ -25,12 +25,22 @@ interface Answer {
 let registry: ConnectionRegistry;
 let client: Client;
 
+/** Every tool and every argument this suite has passed, for the check at its end that none was left out. */
+const used = new Set<string>();
+
 async function call(name: string, args: Record<string, unknown>): Promise<Answer> {
-  const result = (await client.callTool({ name, arguments: { ...(system ? { system } : {}), ...args } })) as {
-    content: Array<{ text: string }>;
-    isError?: boolean;
-  };
-  return { text: result.content[0]?.text ?? '', isError: result.isError === true };
+  used.add(name);
+  for (const argument of Object.keys(args)) used.add(`${name}.${argument}`);
+  try {
+    const result = (await client.callTool({ name, arguments: { ...(system ? { system } : {}), ...args } })) as {
+      content: Array<{ text: string }>;
+      isError?: boolean;
+    };
+    return { text: result.content[0]?.text ?? '', isError: result.isError === true };
+  } catch (error) {
+    // Arguments the schema refuses come back as a protocol error with some clients and as a result with others.
+    return { text: error instanceof Error ? error.message : String(error), isError: true };
+  }
 }
 
 /** What no answer may hold: SAP's XML as it came, which a model reads badly and pays for. */
@@ -257,6 +267,112 @@ describe.skipIf(!runLive)('every tool, called the ways a model calls it', { time
     });
   });
 
+  describe('limits and the other arguments', () => {
+    it('lists as many entries as are asked for', async () => {
+      expect((await call('GetTableContents', { table_name: 'T005T', max_rows: 1 })).text).toMatch(/# 1 of \d+ rows/u);
+      expect((await call('ExecuteQuery', { query: 'SELECT land1 FROM t005t', maxRows: 1 })).text).toMatch(
+        /# 1 of \d+ rows/u,
+      );
+      expect((await call('SearchObject', { query: 'CL_ABAP*', maxResults: 1 })).text).toMatch(
+        /^1 object, the limit asked for/u,
+      );
+      const most = await call('GetPackage', { package_name: 'SABAPDEMOS', max_results: 1000 });
+      expect(most.text.split('\n')[0]).toMatch(/^SABAPDEMOS: \d+ objects/u);
+      expect(most.text.split('\n').length).toBeLessThanOrEqual(1001);
+    });
+
+    it.each([
+      ['GetPackage', { package_name: 'SABAPDEMOS', max_results: 0 }],
+      ['GetPackage', { package_name: 'SABAPDEMOS', max_results: 5000 }],
+      ['GetTableContents', { table_name: 'T005T', max_rows: 0 }],
+      ['GetTableContents', { table_name: 'T005T', max_rows: 1_000_000 }],
+      ['ExecuteQuery', { query: 'SELECT land1 FROM t005t', maxRows: 0 }],
+      ['SearchObject', { query: 'CL_ABAP*', maxResults: 1_000_000 }],
+      ['GetWhereUsed', { object_type: 'class', object_name: 'CL_ABAP_CHAR_UTILITIES', max_results: 0 }],
+      ['GetWhereUsed', { object_type: 'function', object_name: 'POPUP_TO_CONFIRM' }],
+      ['ExecuteQuery', { query: 'SELECT land1 FROM t005t', timeoutMs: 1 }],
+      ['GetTableContents', { table_name: 'T005T', timeoutMs: 1 }],
+      ['GetWhereUsed', { object_type: 'class', object_name: 'CL_ABAP_CHAR_UTILITIES', timeoutMs: 1 }],
+      ['GetClass', {}],
+      ['GetClass', { class_name: 123 }],
+    ])('%s refuses %o before SAP is asked', async (tool, args) => {
+      const answer = await call(tool, args);
+      expect(answer.isError, answer.text).toBe(true);
+      expect(answer.text).toMatch(/Invalid arguments/u);
+    });
+
+    it('takes a time limit', async () => {
+      const query = await call('ExecuteQuery', { query: 'SELECT land1 FROM t005t', maxRows: 1, timeoutMs: 60_000 });
+      const rows = await call('GetTableContents', { table_name: 'T005T', max_rows: 1, timeoutMs: 60_000 });
+      const usages = await call('GetWhereUsed', {
+        object_type: 'class',
+        object_name: 'CL_ABAP_CHAR_UTILITIES',
+        max_results: 1,
+        timeoutMs: 180_000,
+      });
+      for (const answer of [query, rows, usages]) expect(answer.isError, answer.text).toBe(false);
+    });
+
+    it('keeps the characters of a text as they are', async () => {
+      // Message texts hold what XML has to escape on the way: & < > and quotes.
+      const placeholders = await call('ExecuteQuery', {
+        query: "SELECT text FROM t100 WHERE sprsl = 'E' AND arbgb = '00' AND msgnr = '001'",
+      });
+      expect(placeholders.text).toContain('&1&2&3');
+      const brackets = await call('ExecuteQuery', {
+        query: "SELECT text FROM t100 WHERE sprsl = 'E' AND arbgb = '00' AND text LIKE '%<%'",
+        maxRows: 3,
+      });
+      expect(brackets.isError, brackets.text).toBe(false);
+      const umlaut = await call('ExecuteQuery', {
+        query: "SELECT landx FROM t005t WHERE spras = 'D' AND landx LIKE 'Ö%'",
+      });
+      expect(umlaut.text).toContain('Österreich');
+      for (const answer of [placeholders, brackets, umlaut])
+        expect(answer.text).not.toMatch(/&(amp|lt|gt|quot|apos|#\d+);/u);
+
+      const message = await call('CheckSyntax', {
+        object_type: 'program',
+        object_name: 'ZZ_NO_SUCH_PROGRAM_123',
+        source: 'this is not abap at all.',
+      });
+      expect(message.text).toContain('"THIS"');
+    });
+
+    it('answers what systems there are and what this one runs', async () => {
+      const systems = await call('ListSystems', {});
+      expect(systems.isError, systems.text).toBe(false);
+      expect(JSON.parse(systems.text).systems.length).toBeGreaterThan(0);
+
+      const info = await call('GetSystemInfo', {});
+      expect(info.isError, info.text).toBe(false);
+      expect(info.text).toContain('SAP_BASIS');
+    });
+
+    it.skipIf(!system)('takes the name of the system in another case', async () => {
+      const name = system as string;
+      const other = name === name.toLowerCase() ? name.toUpperCase() : name.toLowerCase();
+      const answer = await call('GetProgram', { program_name: 'RSABAPPROGRAM', system: other });
+      expect(answer.isError, answer.text).toBe(false);
+    });
+
+    it('reads a behavior and a service definition, where the system ships demo ones', async () => {
+      const hits = await call('SearchObject', { query: 'DEMO_*', maxResults: 1000 });
+      const first = (type: string) => new RegExp(`^${type} (\\S+) `, 'mu').exec(hits.text)?.[1];
+      for (const [type, tool, parameter] of [
+        ['BDEF/BDO', 'GetBehaviorDefinition', 'behavior_definition_name'],
+        ['SRVD/SRV', 'GetServiceDefinition', 'service_definition_name'],
+      ]) {
+        const name = first(type);
+        if (!name) continue;
+        // eslint-disable-next-line no-await-in-loop
+        const answer = await call(tool, { [parameter]: name });
+        expect(answer.isError, `${tool} ${name}: ${answer.text}`).toBe(false);
+        expectReadable(answer);
+      }
+    });
+  });
+
   it('names the systems it knows where an unknown one is asked for', async () => {
     const result = (await client.callTool({
       name: 'GetProgram',
@@ -264,5 +380,21 @@ describe.skipIf(!runLive)('every tool, called the ways a model calls it', { time
     })) as { content: Array<{ text: string }>; isError?: boolean };
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Unknown system "NO_SUCH_SYSTEM"');
+  });
+
+  // Last on purpose, and meaningful only where the whole file ran.
+  // GetAtcFindings leaves a worklist behind with every call, so it is called once, in live.test.ts.
+  it('has called every tool, with every argument it takes', async () => {
+    const { tools } = await client.listTools();
+    const missing: string[] = [];
+    for (const tool of tools) {
+      if (tool.name === 'GetAtcFindings') continue;
+      if (!used.has(tool.name)) missing.push(tool.name);
+      for (const argument of Object.keys(tool.inputSchema.properties ?? {})) {
+        if (argument !== 'system' && !used.has(`${tool.name}.${argument}`)) missing.push(`${tool.name}.${argument}`);
+      }
+    }
+
+    expect(missing).toEqual([]);
   });
 });
