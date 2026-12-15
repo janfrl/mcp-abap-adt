@@ -195,12 +195,40 @@ describe.skipIf(!runLive)('every tool, called the ways a model calls it', { time
       },
     );
 
-    it('does not call code free of errors that SAP did not check', async () => {
-      const source =
-        'CLASS zcl_no_such_class_123 DEFINITION PUBLIC.\nENDCLASS.\nCLASS zcl_no_such_class_123 IMPLEMENTATION.\nENDCLASS.';
+    it('checks a class that does not exist yet, and finds what a reader cannot see', async () => {
+      const source = [
+        'CLASS zcl_no_such_class_123 DEFINITION PUBLIC FINAL CREATE PUBLIC.',
+        '  PUBLIC SECTION.',
+        '    METHODS run.',
+        'ENDCLASS.',
+        'CLASS zcl_no_such_class_123 IMPLEMENTATION.',
+        '  METHOD run.',
+        '    DATA(text) = cl_abap_char_utilities=>no_such_attribute.',
+        '  ENDMETHOD.',
+        'ENDCLASS.',
+      ].join('\n');
       const answer = await call('CheckSyntax', { object_type: 'class', object_name: 'ZCL_NO_SUCH_CLASS_123', source });
-      expect(answer.isError, answer.text).toBe(true);
-      expect(answer.text).toContain('NOT checked');
+      expect(answer.isError, answer.text).toBe(false);
+      expect(answer.text).toMatch(/^ZCL_NO_SUCH_CLASS_123 does not exist yet/u);
+      expect(answer.text).toMatch(/\[E\] line 7, col \d+: .*NO_SUCH_ATTRIBUTE/u);
+
+      const clean = await call('CheckSyntax', {
+        object_type: 'class',
+        object_name: 'ZCL_NO_SUCH_CLASS_123',
+        source: source.replace('no_such_attribute', 'cr_lf'),
+      });
+      expect(clean.text).toMatch(/checked as a local class[^\n]*\nNo syntax errors or warnings found\.$/u);
+    });
+
+    it('checks an interface that does not exist yet', async () => {
+      const source = 'INTERFACE zif_no_such_interface_123 PUBLIC.\n  METHODS run IMPORTING value TYPE.\nENDINTERFACE.';
+      const answer = await call('CheckSyntax', {
+        object_type: 'interface',
+        object_name: 'ZIF_NO_SUCH_INTERFACE_123',
+        source,
+      });
+      expect(answer.isError, answer.text).toBe(false);
+      expect(answer.text).toMatch(/\[E\] line 2, col \d+: /u);
     });
 
     it('checks a new class as a local class of a program that does not exist', async () => {

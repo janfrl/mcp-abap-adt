@@ -180,13 +180,13 @@ export const tasks = [
   {
     id: 'syntax-of-new-class',
     kind: 'full',
-    // SAP checks a class only where it exists; the error has to lead to the check as a local class.
+    // SAP checks a class only where it exists, so the server checks a new one as a local class: one call.
     prompt:
       'Ich schreibe gerade eine neue Klasse, die es im System noch nicht gibt. Prüf den Entwurf bitte auf Syntaxfehler, ohne ihn zu ändern:\n\n' +
       'CLASS zcl_new_total DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    METHODS total RETURNING VALUE(result) TYPE i.\nENDCLASS.\n' +
       'CLASS zcl_new_total IMPLEMENTATION.\n  METHOD total.\n    result = result + .\n  ENDMETHOD.\nENDCLASS.',
     first: ['CheckSyntax'],
-    calls: 2,
+    calls: 1,
     answer: [/Operand|unvollständig|incomplete|result = result \+/i],
   },
   {

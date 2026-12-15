@@ -271,7 +271,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   defineTool(
     'CheckSyntax',
     'Check ABAP source text you supply for syntax errors. Nothing is saved or activated. ' +
-      'A program named need not exist, so new code can be checked; a class or interface must exist.',
+      'The named object only lends context and need not exist, so new code can be checked too.',
     {
       object_type: z.enum(['program', 'class', 'interface']),
       object_name: z.string().describe('Name to check the source as'),

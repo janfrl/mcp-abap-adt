@@ -1392,6 +1392,24 @@ describe('a row limit written into the statement', () => {
   });
 });
 
+const NOT_PROCESSED =
+  '<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" ' +
+  'chkrun:status="notProcessed" chkrun:statusText="Resource CLASS ZCL_NEW does not exist."/></chkrun:checkRunReports>';
+const checked = (messages: string) =>
+  '<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" ' +
+  `chkrun:status="processed"><chkrun:checkMessageList>${messages}</chkrun:checkMessageList></chkrun:checkReport></chkrun:checkRunReports>`;
+const NEW_CLASS = [
+  '"! A class that is not there yet',
+  'CLASS zcl_new DEFINITION',
+  '  PUBLIC',
+  '  FINAL CREATE PUBLIC.',
+  'ENDCLASS.',
+  'CLASS zcl_new IMPLEMENTATION.',
+  'ENDCLASS.',
+].join('\n');
+const sourceOf = (body = '') =>
+  Buffer.from(/<chkrun:content>([^<]*)</u.exec(body)?.[1] ?? '', 'base64').toString('utf8');
+
 describe('an unknown object is not mistaken for an empty answer', () => {
   it('says that a package does not exist, where SAP lists no objects for it', async () => {
     const { result, calls } = await callHandler(
@@ -1456,19 +1474,56 @@ describe('an unknown object is not mistaken for an empty answer', () => {
     expect(textOf(result)).toBe('No usages found.');
   });
 
-  it('reports code that SAP did not check as an error, not as free of errors', async () => {
-    const notProcessed =
-      '<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" ' +
-      'chkrun:status="notProcessed" chkrun:statusText="Resource CLASS ZCL_NEW does not exist."/></chkrun:checkRunReports>';
+  it('checks a class that does not exist yet as a local class, and says so', async () => {
+    const message =
+      '<chkrun:checkMessage chkrun:uri="/x#start=2,60" chkrun:type="E" chkrun:shortText="First line."/>' +
+      '<chkrun:checkMessage chkrun:uri="/x#start=6,2" chkrun:type="E" chkrun:shortText="Later line."/>';
+    const { result, calls } = await callHandler(
+      (c) => handleCheckSyntax(c, { object_type: 'class', object_name: 'zcl_new', source: NEW_CLASS }),
+      (call) => ({ body: call.body?.includes('/oo/classes/') ? NOT_PROCESSED : checked(message) }),
+    );
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1].body).toContain('adtcore:uri="/sap/bc/adt/programs/programs/ZZ_MCP_SYNTAX_CHECK/source/main"');
+    // Every line stays where it was: REPORT goes in front of the first statement, blanks take the place of PUBLIC.
+    expect(sourceOf(calls[1].body).split('\n')).toEqual([
+      '"! A class that is not there yet',
+      'REPORT ZZ_MCP_SYNTAX_CHECK. CLASS zcl_new DEFINITION',
+      '        ',
+      '  FINAL CREATE PUBLIC.',
+      'ENDCLASS.',
+      'CLASS zcl_new IMPLEMENTATION.',
+      'ENDCLASS.',
+    ]);
+    expect(result.isError).toBe(false);
+    expect(textOf(result).split('\n')).toEqual([
+      'ZCL_NEW does not exist yet, and SAP checks a global class only where it exists. ' +
+        'The text was therefore checked as a local class of a program, unchanged but for the word PUBLIC. ' +
+        'Lines and columns are those of the text passed.',
+      // The column of the line that got REPORT in front is counted back.
+      '[E] line 2, col 32: First line.',
+      '[E] line 6, col 2: Later line.',
+    ]);
+  });
+
+  it('reports code that SAP checks in neither form as an error, not as free of errors', async () => {
     const { result } = await callHandler(
-      (c) =>
-        handleCheckSyntax(c, { object_type: 'class', object_name: 'ZCL_NEW', source: 'CLASS zcl_new DEFINITION.' }),
-      () => ({ body: notProcessed }),
+      (c) => handleCheckSyntax(c, { object_type: 'class', object_name: 'ZCL_NEW', source: NEW_CLASS }),
+      () => ({ body: NOT_PROCESSED }),
     );
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('The source was NOT checked: Resource CLASS ZCL_NEW does not exist.');
-    expect(textOf(result)).toContain('as a local class or interface of a program');
+    expect(textOf(result)).toBe('Error: The source was NOT checked: Resource CLASS ZCL_NEW does not exist.');
+  });
+
+  it('adds no note for a class that exists', async () => {
+    const { result, calls } = await callHandler(
+      (c) => handleCheckSyntax(c, { object_type: 'class', object_name: 'ZCL_OLD', source: NEW_CLASS }),
+      () => ({ body: checked('') }),
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(textOf(result)).toBe('No syntax errors or warnings found.');
   });
 
   it('says that a Dictionary object does not exist, where SAP speaks of an import error', async () => {
