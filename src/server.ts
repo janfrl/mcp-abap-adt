@@ -58,6 +58,20 @@ const MAX_FINDING_LIMIT = 1000;
  */
 const MAX_USAGE_LIMIT = 1000;
 
+/**
+ * How many entries a list shows.
+ * A model that only wants a count otherwise asks for the maximum, and gets a long answer for one number.
+ */
+function listLimit(alwaysThere: string) {
+  return z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_USAGE_LIMIT)
+    .default(100)
+    .describe(`Entries to list. Leave it out to count: the first line holds ${alwaysThere} whatever this is.`);
+}
+
 /** Mixed into every ADT tool so a call can pick which system to talk to. */
 const systemArgument = {
   system: z.string().optional(),
@@ -177,10 +191,10 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetPackage',
-    'Retrieve the objects in an ABAP package.',
+    'Retrieve the objects in an ABAP package. The first line names the total and the count per type.',
     {
       package_name: z.string(),
-      max_results: z.number().int().min(1).max(MAX_USAGE_LIMIT).default(100),
+      max_results: listLimit('the total and the count per type'),
     },
     handleGetPackage,
   ),
@@ -254,11 +268,11 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   ),
   defineTool(
     'GetWhereUsed',
-    'Retrieve the where-used list of an ABAP object: what depends on it.',
+    'Retrieve the where-used list of an ABAP object: what depends on it. The first line names the total.',
     {
       object_type: z.enum(['program', 'class', 'interface', 'table', 'cds_view']),
       object_name: z.string(),
-      max_results: z.number().int().min(1).max(MAX_USAGE_LIMIT).default(100),
+      max_results: listLimit('the total'),
       timeoutMs: timeoutArgument('Raise it for widely used objects.'),
     },
     handleGetWhereUsed,

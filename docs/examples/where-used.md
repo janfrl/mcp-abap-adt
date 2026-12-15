@@ -15,7 +15,7 @@ requests:
 ```
 
 ```text [Result]
-3 usages, 3 grouping nodes omitted (paths below /sap/bc/adt/):
+3 usages, not counting 3 grouping nodes such as packages (paths below /sap/bc/adt/):
 CLAS/OM SUBMIT (ZSALES): oo/classes/zcl_order_api/source/main#type=CLAS/OM;name=SUBMIT;start=21
 CLAS/OM RUN (ZSALES): oo/classes/zcl_order_import/source/main#type=CLAS/OM;name=RUN;start=14
 PROG/P ZSALES_ORDER_REPORT (ZSALES): programs/programs/zsales_order_report

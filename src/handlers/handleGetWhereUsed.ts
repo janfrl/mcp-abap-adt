@@ -114,12 +114,12 @@ function shortUri(uri: string): string {
 
 function formatUsageReferences(result: UsageResult, limit: number): string {
   const { references, omitted } = result;
-  const grouping = omitted > 0 ? ` ${omitted} grouping nodes were omitted.` : '';
+  const grouping = omitted > 0 ? ` ${omitted} grouping nodes such as packages are not usages.` : '';
   if (references.length === 0) return `No usages found.${grouping}`;
 
   const shown = references.slice(0, limit);
   const counts = [`${references.length} usages`];
-  if (omitted > 0) counts.push(`${omitted} grouping nodes omitted`);
+  if (omitted > 0) counts.push(`not counting ${omitted} grouping nodes such as packages`);
   if (shown.length < references.length) counts.push(`showing the first ${shown.length}`);
 
   const lines = shown.map((r) => {

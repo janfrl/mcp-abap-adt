@@ -565,7 +565,7 @@ describe('GetWhereUsed', () => {
 
     expect(textOf(result)).toBe(
       [
-        '1 usages, 1 grouping nodes omitted (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        '1 usages, not counting 1 grouping nodes such as packages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
         'PROG/P ZCALLER1 (ZPKG1) [used]: programs/programs/ZCALLER1',
       ].join('\n'),
     );
@@ -1132,7 +1132,7 @@ describe('GetPackage', () => {
     expect(calls[0].url.searchParams.get('withShortDescriptions')).toBe('true');
 
     // Entries without a URI are not addressable and are dropped.
-    expect(textOf(result)).toBe('ZPKG: 1 object:\nCLAS/OC ZCL_FOO  A class');
+    expect(textOf(result)).toBe('ZPKG: 1 object. By type: CLAS/OC 1.\nCLAS/OC ZCL_FOO  A class');
   });
 
   it('cuts a large package at max_results and says what it holds', async () => {
@@ -1170,7 +1170,7 @@ describe('GetPackage', () => {
       () => ({ body: single }),
     );
 
-    expect(textOf(result)).toBe('ZPKG: 1 object:\nCLAS/OC ZCL_FOO  A class');
+    expect(textOf(result)).toBe('ZPKG: 1 object. By type: CLAS/OC 1.\nCLAS/OC ZCL_FOO  A class');
   });
 
   it('returns an empty list for an empty package', async () => {
@@ -1285,7 +1285,9 @@ describe('what an answer leaves out', () => {
       () => ({ status: 404, body: adtException('I::000') }),
     );
 
-    expect(textOf(result)).toBe('Error: ExceptionResourceNotFound (HTTP 404)');
+    expect(textOf(result)).toBe(
+      'Error: The system has no object of this kind with this name. (ExceptionResourceNotFound)',
+    );
   });
 
   it('keeps a body that is no ADT exception as it is', async () => {

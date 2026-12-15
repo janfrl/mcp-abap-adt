@@ -3,12 +3,12 @@ import convert from 'xml-js';
 import type { SapConnection } from '../connection/SapConnection.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
-/** How many types the header counts when the list is cut. */
+/** How many types the header counts. */
 const COUNTED_TYPES = 12;
 
 /**
  * One line per object: type, name and description.
- * The header states the real total before the list is cut, and what the cut leaves out by type: a package can hold thousands of objects.
+ * The header states the total and the count per type whether the list is cut or not, so that nobody asks for a thousand objects to count them.
  */
 function formatPackage(
   name: string,
@@ -20,20 +20,14 @@ function formatPackage(
   const lines = shown.map(
     (object) => `${object.type} ${object.name}${object.description ? `  ${object.description}` : ''}`,
   );
-  if (shown.length === objects.length)
-    return [`${name.toUpperCase()}: ${objects.length} ${objects.length === 1 ? 'object' : 'objects'}:`, ...lines].join(
-      '\n',
-    );
-
   const counts = new Map<string, number>();
   for (const object of objects) counts.set(object.type, (counts.get(object.type) ?? 0) + 1);
   const byCount = [...counts].toSorted((a, b) => b[1] - a[1]);
   const named = byCount.slice(0, COUNTED_TYPES).map(([type, count]) => `${type} ${count}`);
   if (byCount.length > COUNTED_TYPES) named.push(`${byCount.length - COUNTED_TYPES} more types`);
-  return [
-    `${name.toUpperCase()}: ${objects.length} objects, showing the first ${shown.length}. By type: ${named.join(', ')}.`,
-    ...lines,
-  ].join('\n');
+  const total = `${objects.length} ${objects.length === 1 ? 'object' : 'objects'}`;
+  const cut = shown.length < objects.length ? `, showing the first ${shown.length}` : '';
+  return [`${name.toUpperCase()}: ${total}${cut}. By type: ${named.join(', ')}.`, ...lines].join('\n');
 }
 
 export async function handleGetPackage(

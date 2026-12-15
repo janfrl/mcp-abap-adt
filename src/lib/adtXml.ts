@@ -35,6 +35,11 @@ export function leanXml(xml: string): string {
     .replaceAll(/\s+xmlns(?::[\w-]+)?="[^"]*"/gu, '');
 }
 
+/** What an exception type means, for the answers in which SAP sends a message key instead of a sentence. */
+const PLAIN: Record<string, string | undefined> = {
+  ExceptionResourceNotFound: 'The system has no object of this kind with this name.',
+};
+
 /**
  * What an ADT exception says, in one line; undefined for a body that is no exception.
  * SAP sends the message twice and wraps it in its message key, which a reader of the error has no use for.
@@ -46,5 +51,7 @@ export function adtExceptionText(body: string, status: number): string | undefin
   // A message without a text comes as its bare key, such as I::000.
   const said = /^\w*::\d+$/u.test(message) ? '' : message;
   if (said) return type ? `${said} (${type})` : said;
-  return type ? `${type} (HTTP ${status})` : undefined;
+  if (!type) return undefined;
+  const plain = PLAIN[type];
+  return plain ? `${plain} (${type})` : `${type} (HTTP ${status})`;
 }

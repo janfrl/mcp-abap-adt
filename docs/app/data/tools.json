@@ -142,7 +142,7 @@
     },
     {
       "name": "GetPackage",
-      "description": "Retrieve the objects in an ABAP package.",
+      "description": "Retrieve the objects in an ABAP package. The first line names the total and the count per type.",
       "arguments": [
         {
           "name": "package_name",
@@ -155,7 +155,8 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 1000
+          "maximum": 1000,
+          "description": "Entries to list. Leave it out to count: the first line holds the total and the count per type whatever this is."
         }
       ],
       "leavesTrace": false
@@ -296,7 +297,7 @@
     },
     {
       "name": "GetWhereUsed",
-      "description": "Retrieve the where-used list of an ABAP object: what depends on it.",
+      "description": "Retrieve the where-used list of an ABAP object: what depends on it. The first line names the total.",
       "arguments": [
         {
           "name": "object_type",
@@ -321,7 +322,8 @@
           "required": false,
           "default": 100,
           "minimum": 1,
-          "maximum": 1000
+          "maximum": 1000,
+          "description": "Entries to list. Leave it out to count: the first line holds the total whatever this is."
         },
         {
           "name": "timeoutMs",
