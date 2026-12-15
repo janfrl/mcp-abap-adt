@@ -110,7 +110,25 @@ function defineTool<Shape extends z.ZodRawShape>(
   ) => Promise<ToolResult>,
   options: { leavesTrace?: boolean } = {},
 ): ToolDefinition {
-  return { name, description, inputSchema, handler, leavesTrace: options.leavesTrace ?? false };
+  return {
+    name,
+    description,
+    inputSchema,
+    handler: (connection, args, rules, context) => handler(connection, withoutBlanks(args), rules, context),
+    leavesTrace: options.leavesTrace ?? false,
+  };
+}
+
+/**
+ * The arguments without the blanks a caller left around a name, which SAP takes as part of it.
+ * Source text stays as it came.
+ */
+function withoutBlanks<Args extends Record<string, unknown>>(args: Args): Args {
+  const entries = Object.entries(args).map(([key, value]) => [
+    key,
+    typeof value === 'string' && key !== 'source' ? value.trim() : value,
+  ]);
+  return Object.fromEntries(entries) as Args;
 }
 
 const READ_ONLY_ANNOTATIONS = {
@@ -214,7 +232,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     'SearchObject',
     'Find ABAP objects by name.',
     {
-      query: z.string().describe('Name pattern; * is a wildcard'),
+      query: z.string().min(1).describe('Name pattern; * is a wildcard'),
       maxResults: z.number().int().min(1).max(MAX_USAGE_LIMIT).default(100),
     },
     handleSearchObject,
@@ -258,7 +276,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   defineTool(
     'CheckSyntax',
     'Check ABAP source text you supply for syntax errors. Nothing is saved or activated. ' +
-      'The named object only lends context and need not exist, so new code can be checked too.',
+      'A program named need not exist, so new code can be checked; a class or interface must exist.',
     {
       object_type: z.enum(['program', 'class', 'interface']),
       object_name: z.string().describe('Name to check the source as'),

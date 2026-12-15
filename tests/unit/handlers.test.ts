@@ -1305,6 +1305,24 @@ describe('SearchObject', () => {
     expect(textOf(result)).toBe('1 object:\nFUGR/FF /DMO/FM (/DMO/PKG, function group /DMO/FG)  A module');
   });
 
+  it('names the DDL source of a CDS entity that is called differently', async () => {
+    const body =
+      '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+      '<adtcore:objectReference adtcore:uri="/sap/bc/adt/ddic/ddl/sources/zddl_orders/source/main#name=ZC_Orders" ' +
+      'adtcore:type="STOB/DO" adtcore:name="ZC_ORDERS" adtcore:packageName="ZPKG"/>' +
+      '<adtcore:objectReference adtcore:uri="/sap/bc/adt/ddic/ddl/sources/zi_orders" ' +
+      'adtcore:type="DDLS/DF" adtcore:name="ZI_ORDERS" adtcore:packageName="ZPKG"/>' +
+      '</adtcore:objectReferences>';
+    const { result } = await callHandler(
+      (c) => handleSearchObject(c, { query: 'Z*ORDERS' }),
+      () => ({ body }),
+    );
+
+    expect(textOf(result)).toBe(
+      ['2 objects:', 'STOB/DO ZC_ORDERS (ZPKG, DDL source ZDDL_ORDERS)', 'DDLS/DF ZI_ORDERS (ZPKG)'].join('\n'),
+    );
+  });
+
   it('says that nothing matches', async () => {
     const { result } = await callHandler(
       (c) => handleSearchObject(c, { query: 'ZNOTHING*' }),
@@ -1344,6 +1362,103 @@ describe('GetFunction', () => {
     expect(calls).toHaveLength(1);
     expect(result.isError).toBe(true);
     expect(textOf(result)).toBe('Error: No function module is named Z_NONE.');
+  });
+});
+
+describe('a row limit written into the statement', () => {
+  it.each(['SELECT land1 FROM t005t UP TO 5 ROWS', 'select land1 from t005t limit 5', 'SELECT TOP 5 land1 FROM t005t'])(
+    'adds what to do instead where SAP refuses %s',
+    async (query) => {
+      const { result } = await callHandler(
+        (c) => handleExecuteQuery(c, { query }),
+        () => ({
+          status: 400,
+          body: adtException('"UP" is invalid here (due to grammar).', 'ExceptionDataPreviewGeneral'),
+        }),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/invalid here.*Limit the rows with maxRows, not in the statement\.$/u);
+    },
+  );
+
+  it('leaves any other refusal as SAP worded it', async () => {
+    const { result } = await callHandler(
+      (c) => handleExecuteQuery(c, { query: 'SELECT limit FROM ztab' }),
+      () => ({ status: 400, body: adtException('Unknown column.', 'ExceptionDataPreviewGeneral') }),
+    );
+
+    expect(textOf(result)).not.toContain('maxRows');
+  });
+});
+
+describe('an unknown object is not mistaken for an empty answer', () => {
+  it('says that a package does not exist, where SAP lists no objects for it', async () => {
+    const { result, calls } = await callHandler(
+      (c) => handleGetPackage(c, { package_name: 'znope' }),
+      (call) =>
+        call.url.pathname.endsWith('/nodestructure')
+          ? { body: '<asx:abap xmlns:asx="http://www.sap.com/abapxml"><asx:values/></asx:abap>' }
+          : { status: 404, body: adtException('Error while importing object ZNOPE from the database') },
+    );
+
+    expect(calls[1].url.pathname).toBe('/sap/bc/adt/packages/znope');
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Error: No package is named ZNOPE.');
+  });
+
+  it('says that an object does not exist, where SAP lists no usages for it', async () => {
+    const empty =
+      '<usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences">' +
+      '<usageReferences:referencedObjects/></usageReferences:usageReferenceResult>';
+    const { result, calls } = await callHandler(
+      (c) => handleGetWhereUsed(c, { object_type: 'cds_view', object_name: 'zi_nope' }),
+      (call) =>
+        call.method === 'POST' ? { body: empty } : { status: 404, body: adtException('DDL Source does not exist') },
+    );
+
+    expect(calls[1].url.pathname).toBe('/sap/bc/adt/ddic/ddl/sources/ZI_NOPE');
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Error: No CDS view is named ZI_NOPE.');
+  });
+
+  it('keeps "no usages" where the check for the object itself fails for another reason', async () => {
+    const empty =
+      '<usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences">' +
+      '<usageReferences:referencedObjects/></usageReferences:usageReferenceResult>';
+    const { result } = await callHandler(
+      (c) => handleGetWhereUsed(c, { object_type: 'class', object_name: 'ZCL_X' }),
+      (call) => (call.method === 'POST' ? { body: empty } : { status: 403, body: 'No authorization' }),
+    );
+
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toBe('No usages found.');
+  });
+
+  it('reports code that SAP did not check as an error, not as free of errors', async () => {
+    const notProcessed =
+      '<chkrun:checkRunReports xmlns:chkrun="http://www.sap.com/adt/checkrun"><chkrun:checkReport chkrun:reporter="abapCheckRun" ' +
+      'chkrun:status="notProcessed" chkrun:statusText="Resource CLASS ZCL_NEW does not exist."/></chkrun:checkRunReports>';
+    const { result } = await callHandler(
+      (c) =>
+        handleCheckSyntax(c, { object_type: 'class', object_name: 'ZCL_NEW', source: 'CLASS zcl_new DEFINITION.' }),
+      () => ({ body: notProcessed }),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('The source was NOT checked: Resource CLASS ZCL_NEW does not exist.');
+    expect(textOf(result)).toContain('as a local class or interface of a program');
+  });
+
+  it('says that a Dictionary object does not exist, where SAP speaks of an import error', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTable(c, { table_name: 'ZNOPE' }),
+      () => ({ status: 404, body: adtException('Error while importing object ZNOPE from the database') }),
+    );
+
+    expect(textOf(result)).toBe(
+      'Error: The system has no object of this kind with this name. (ExceptionResourceNotFound)',
+    );
   });
 });
 
@@ -1452,10 +1567,10 @@ function searchResult(count: number): string {
 }
 
 /** The exception ADT answers a missing object with. */
-function adtException(message: string): string {
+function adtException(message: string, type = 'ExceptionResourceNotFound'): string {
   return (
     '<?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework">' +
-    `<namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/><message lang="EN">${message}</message>` +
+    `<namespace id="com.sap.adt"/><type id="${type}"/><message lang="EN">${message}</message>` +
     `<localizedMessage lang="EN">${message}</localizedMessage><properties><entry key="T100KEY-NO">002</entry></properties></exc:exception>`
   );
 }
@@ -1492,13 +1607,16 @@ const DOMAIN_TEXT = [
 /** A data element that is not active, with a label that only looks like a padded number. */
 const DATA_ELEMENT_XML =
   '<?xml version="1.0"?><blue:wbobj xmlns:blue="http://www.sap.com/wbobj/dictionary/dtel" xmlns:adtcore="http://www.sap.com/adt/core" ' +
-  'adtcore:name="ZD" adtcore:description="Flag" adtcore:version="inactive"><adtcore:packageRef adtcore:name="ZPKG"/>' +
+  'adtcore:name="ZD" adtcore:description="Flag" adtcore:version="inactive" adtcore:responsible="DEVELOPER" ' +
+  'adtcore:changedBy="OTHER" adtcore:changedAt="2024-05-06T07:08:09Z"><adtcore:packageRef adtcore:name="ZPKG"/>' +
   '<dtel:dataElement xmlns:dtel="http://www.sap.com/adt/dictionary/dataelements"><dtel:typeKind>domain</dtel:typeKind>' +
   '<dtel:typeName>ZD</dtel:typeName><dtel:dataTypeLength>000002</dtel:dataTypeLength><dtel:shortFieldLabel>007</dtel:shortFieldLabel>' +
   '<dtel:searchHelp/><dtel:changeDocument>false</dtel:changeDocument></dtel:dataElement></blue:wbobj>';
 
 const DATA_ELEMENT_TEXT = [
   'Data element ZD: Flag (package ZPKG) [inactive]',
+  'Responsible: DEVELOPER',
+  'Last changed: 2024-05-06 by OTHER',
   'typeKind: domain',
   'typeName: ZD',
   'dataTypeLength: 2',

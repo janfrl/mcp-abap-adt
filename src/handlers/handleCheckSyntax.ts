@@ -13,6 +13,9 @@ const SOURCE_PATH: Record<CheckableObjectType, (name: string) => string> = {
   interface: (name) => `/sap/bc/adt/oo/interfaces/${encodeURIComponent(name)}/source/main`,
 };
 
+/** SAP took the request and checked nothing. */
+class NotChecked extends Error {}
+
 interface CheckMessage {
   severity: string;
   line: number;
@@ -35,6 +38,15 @@ function parseCheckMessages(xml: string): CheckMessage[] | undefined {
   const runReports = parsed?.['chkrun:checkRunReports'];
   if (!runReports) return undefined;
   const reports = asArray(runReports['chkrun:checkReport']);
+
+  // SAP answers a class or interface it does not know with a report that holds no message and says "notProcessed".
+  const skipped = reports.find((report: any) => {
+    const status = report?._attributes?.['chkrun:status'];
+    return typeof status === 'string' && status !== 'processed';
+  });
+  if (skipped) {
+    throw new NotChecked(String(skipped._attributes['chkrun:statusText'] ?? skipped._attributes['chkrun:status']));
+  }
 
   return reports
     .flatMap((report: any) => asArray(report?.['chkrun:checkMessageList']?.['chkrun:checkMessage']))
@@ -61,7 +73,8 @@ function formatCheckMessages(messages: CheckMessage[]): string {
  * on every keystroke) against source text supplied by the caller, not against
  * whatever is currently saved. Nothing is written or activated: the object
  * behind `object_name` only supplies syntax context (its type, its class
- * hierarchy, its used types), the text actually checked is `source`. POST is
+ * hierarchy, its used types), the text actually checked is `source`. A program
+ * need not exist for that; a class or interface must, or SAP checks nothing. POST is
  * required because ADT expects the source in the request body, exactly as
  * ExecuteQuery and GetTableContents already POST a read-only SELECT.
  */
@@ -89,7 +102,17 @@ export async function handleCheckSyntax(
       body,
       headers: { 'Content-Type': 'application/*', Accept: 'application/*' },
     });
-    const messages = parseCheckMessages(response.data);
+    let messages: CheckMessage[] | undefined;
+    try {
+      messages = parseCheckMessages(response.data);
+    } catch (error) {
+      if (!(error instanceof NotChecked)) throw error;
+      const how =
+        args.object_type === 'program'
+          ? ''
+          : ` SAP checks a ${args.object_type} only where one of that name exists. To check a new one, pass it as a local class or interface of a program: object_type "program", a REPORT statement first, and the definition without PUBLIC.`;
+      throw new Error(`The source was NOT checked: ${error.message}${how}`, { cause: error });
+    }
     if (!messages) {
       throw new Error(
         `System "${connection.name}" did not answer with a check-run report, so the source was NOT verified. ` +

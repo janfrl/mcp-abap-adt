@@ -127,6 +127,27 @@ describe('tool calls', () => {
     expect(result.content).toEqual([{ type: 'text', text: '<abap>source</abap>' }]);
   });
 
+  it('takes a name without the blanks a caller left around it', async () => {
+    const paths: string[] = [];
+    const registry = new ConnectionRegistry(
+      { errors: [], sources: [], ...singleSystem },
+      {
+        providers: [createInlineProvider()],
+        fetch: (async (input: unknown) => {
+          paths.push(new URL(String((input as { url?: string }).url ?? input)).pathname);
+          return new Response('<abap>source</abap>', { status: 200 });
+        }) as unknown as typeof globalThis.fetch,
+      },
+    );
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([client.connect(clientTransport), createServer(registry).connect(serverTransport)]);
+
+    await client.callTool({ name: 'GetClass', arguments: { class_name: ' ZCL_X\n' } });
+
+    expect(paths).toContain('/sap/bc/adt/oo/classes/ZCL_X/source/main');
+  });
+
   it('reports an unknown system as a readable tool error', async () => {
     const client = await connectClient(singleSystem);
 

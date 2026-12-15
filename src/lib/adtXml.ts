@@ -49,7 +49,9 @@ export function adtExceptionText(body: string, status: number): string | undefin
   const type = /<type\s+id="([^"]*)"/u.exec(body)?.[1] ?? '';
   const message = decodeEntities(/<(?:localizedMessage|message)\b[^>]*>([^<]*)</u.exec(body)?.[1] ?? '').trim();
   // A message without a text comes as its bare key, such as I::000.
-  const said = /^\w*::\d+$/u.test(message) ? '' : message;
+  // An unknown Dictionary object comes as "Error while importing object X from the database", which reads like a breakdown.
+  const unknown = type === 'ExceptionResourceNotFound' && message.startsWith('Error while importing object');
+  const said = unknown || /^\w*::\d+$/u.test(message) ? '' : message;
   if (said) return type ? `${said} (${type})` : said;
   if (!type) return undefined;
   const plain = PLAIN[type];

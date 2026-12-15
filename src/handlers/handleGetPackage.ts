@@ -1,5 +1,6 @@
 import convert from 'xml-js';
 
+import { AdtHttpError } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
@@ -56,6 +57,17 @@ export async function handleGetPackage(
         name: String(node.OBJECT_NAME._text),
         description: String(node.DESCRIPTION?._text ?? ''),
       }));
+
+    // SAP answers with an empty list for a package it does not know, which would read as an empty package.
+    if (objects.length === 0) {
+      try {
+        await connection.request(`/sap/bc/adt/packages/${encodeURIComponent(args.package_name)}`);
+      } catch (error) {
+        if (error instanceof AdtHttpError && error.status === 404) {
+          throw new Error(`No package is named ${args.package_name.toUpperCase()}.`, { cause: error });
+        }
+      }
+    }
 
     return return_text(formatPackage(args.package_name, objects, args.max_results ?? 100));
   } catch (error) {

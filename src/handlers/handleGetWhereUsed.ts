@@ -1,5 +1,6 @@
 import convert from 'xml-js';
 
+import { AdtHttpError } from '../connection/errors.js';
 import type { SapConnection } from '../connection/SapConnection.js';
 import { uriFragmentFields } from '../lib/adtUri.js';
 import { attr, child } from '../lib/adtXml.js';
@@ -7,6 +8,14 @@ import { asArray } from '../lib/dataPreview.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
 export type UsageObjectType = 'program' | 'class' | 'interface' | 'table' | 'cds_view';
+
+const KIND: Record<UsageObjectType, string> = {
+  program: 'program',
+  class: 'class',
+  interface: 'interface',
+  table: 'table',
+  cds_view: 'CDS view',
+};
 
 /** The object's own ADT URI, not its /source/main - usageReferences addresses the repository object itself. */
 const OBJECT_URI: Record<UsageObjectType, (name: string) => string> = {
@@ -132,6 +141,16 @@ function formatUsageReferences(result: UsageResult, limit: number): string {
   return [`${counts.join(', ')} (${legend}):`, ...lines].join('\n');
 }
 
+/** Whether the object is there; any doubt counts as yes, so that only a clear "not found" turns an empty list into an error. */
+async function exists(connection: SapConnection, uri: string): Promise<boolean> {
+  try {
+    await connection.request(uri);
+    return true;
+  } catch (error) {
+    return !(error instanceof AdtHttpError && error.status === 404);
+  }
+}
+
 /**
  * The ADT "where-used list", the same one Eclipse's Ctrl+Shift+H runs. Purely
  * a lookup against SAP's usage-reference index; the request body is fixed and
@@ -158,6 +177,10 @@ export async function handleGetWhereUsed(
 
     const result = parseUsageReferences(response.data);
     if (!result) return return_text(response.data);
+    // SAP answers with an empty list for an object it does not know, which would read as "nothing uses it".
+    if (result.references.length === 0 && result.omitted === 0 && !(await exists(connection, uri))) {
+      throw new Error(`No ${KIND[args.object_type]} is named ${args.object_name.toUpperCase()}.`);
+    }
     return return_text(formatUsageReferences(result, args.max_results ?? 100));
   } catch (error) {
     return return_error(error);

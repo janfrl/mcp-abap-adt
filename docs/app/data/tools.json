@@ -270,7 +270,7 @@
     },
     {
       "name": "CheckSyntax",
-      "description": "Check ABAP source text you supply for syntax errors. Nothing is saved or activated. The named object only lends context and need not exist, so new code can be checked too.",
+      "description": "Check ABAP source text you supply for syntax errors. Nothing is saved or activated. A program named need not exist, so new code can be checked; a class or interface must exist.",
       "arguments": [
         {
           "name": "object_type",
