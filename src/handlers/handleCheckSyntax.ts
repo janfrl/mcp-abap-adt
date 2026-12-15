@@ -169,7 +169,7 @@ export async function handleCheckSyntax(
       }
       note =
         `${args.object_name.toUpperCase()} does not exist yet, and SAP checks a global ${args.object_type} only where it exists. ` +
-        `The text was therefore checked as a local ${args.object_type} of a program, unchanged but for the word PUBLIC. ` +
+        `The text was therefore checked as a local ${args.object_type} of a program: as passed, with the word PUBLIC left out of the definition. ` +
         'Lines and columns are those of the text passed.\n';
     }
     if (!result.messages) {

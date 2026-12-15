@@ -1498,7 +1498,7 @@ describe('an unknown object is not mistaken for an empty answer', () => {
     expect(result.isError).toBe(false);
     expect(textOf(result).split('\n')).toEqual([
       'ZCL_NEW does not exist yet, and SAP checks a global class only where it exists. ' +
-        'The text was therefore checked as a local class of a program, unchanged but for the word PUBLIC. ' +
+        'The text was therefore checked as a local class of a program: as passed, with the word PUBLIC left out of the definition. ' +
         'Lines and columns are those of the text passed.',
       // The column of the line that got REPORT in front is counted back.
       '[E] line 2, col 32: First line.',
