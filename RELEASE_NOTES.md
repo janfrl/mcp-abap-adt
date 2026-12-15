@@ -1,0 +1,40 @@
+### 👀 Highlights
+
+2.10 makes the server cheaper for a model to use: the tool list and the answers are shorter, and what a model needs is still there.
+
+- **The tool list costs over a third fewer tokens.** A client sends the list along with every turn of a conversation, whether SAP is asked or not. Measured with Claude models it now takes 3,200 to 3,700 tokens instead of 4,900 to 6,000.
+- **Answers are shorter.** `GetPackage` and `SearchObject` list one object per line, `GetTypeInfo` and `GetTransaction` answer in lines of text, and an error is SAP's message, all instead of XML. A package with 1,400 objects used to answer with 257,000 characters; it now takes 3,600.
+- **`GetPackage` takes `max_results`**, and its first line names the total and the count per object type however many objects are listed.
+- **A refused table names its exceptions.** Where the rules deny a table and except a view over it, the refusal names that view, so a model takes the permitted way instead of giving up.
+- **`GetTypeInfo` finds domains.** It asked ADT for a path that does not exist and never returned one. It now describes the domain and the data element where one name is both, and says so where only one of them exists.
+- **`GetFunction` no longer needs the function group.** It looks the group up when it is left out, and `SearchObject` names the group of every function module it finds.
+- **`GetTransaction`** takes a code in lower case and says that a transaction does not exist, where SAP only spoke of semantic errors.
+- **The systems are named when a client connects**, so a model does not have to call `ListSystems` before its first read.
+- **The documentation shows real calls and answers**, generated from the code against a demo landscape.
+
+The changes were measured, not guessed: three Claude models solved 13 tasks against a demo system three times each, before and after. They needed a fifth to a quarter fewer input tokens per task and 165 tool calls instead of 187. 116 of the 117 runs were solved, against 117 before: one model once declined a task without calling a tool, which twelve repeats of that task did not show again.
+
+### ⚠️ Heads-up
+
+No tool and no argument is renamed. What changes is the text some tools return, which matters to anything that reads it by program rather than by model:
+
+- **`GetPackage`** returns lines of text instead of JSON, without the ADT address of each object, and stops at 100 objects unless `max_results` asks for more, up to 1000.
+- **`SearchObject`** returns lines of text instead of XML.
+- **Errors from SAP** are one line with the message and its type instead of the exception XML.
+- **`GetTypeInfo` and `GetTransaction`** return lines of text instead of XML. The lines hold every field SAP returns that is filled; the navigation links, and who changed the object when, are left out.
+- **`GetTypeInfo`** describes both for a name that is both a domain and a data element. It used to return the data element alone.
+- **`GetWhereUsed`** shows the place of a usage as a path below `/sap/bc/adt/` with names decoded, and names the kind of a usage only where it is not a direct one in productive code. Its first line no longer says how many grouping nodes were left out.
+- **Tool descriptions** are shorter, and the explanations they held are in the documentation.
+- **The names of the configured systems** are sent to the client when it connects, where there are at most 20. A model therefore sees them in every conversation, not only after `ListSystems`.
+
+### ✅ Upgrading
+
+Run the install command again:
+
+```bash
+npm install -g @janfr/mcp-abap-adt
+```
+
+On Windows, quit your MCP clients first: a running server keeps a file open that the update has to replace.
+
+### 👉 Changelog
