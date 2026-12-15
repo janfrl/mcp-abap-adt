@@ -1,6 +1,6 @@
 {
   "name": "@janfr/mcp-abap-adt",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "mcpName": "io.github.janfrl/mcp-abap-adt",
   "type": "module",
   "main": "dist/index.js",
