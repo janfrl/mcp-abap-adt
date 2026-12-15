@@ -96,14 +96,14 @@ describe('parseDataPreview', () => {
     );
 
     expect(result?.executionTimeMs).toBe(0.135);
-    expect(formatDataPreview(result!)).toContain('# 1 rows (db time 0.135 ms)');
+    expect(formatDataPreview(result!)).toContain('# 1 row (db time 0.135 ms)');
   });
 
   it('omits the time when the system does not report one', () => {
     const result = parseDataPreview(tableData([{ name: 'MANDT', values: ['100'] }]));
 
     expect(result?.executionTimeMs).toBeUndefined();
-    expect(formatDataPreview(result!)).toContain('# 1 rows\n');
+    expect(formatDataPreview(result!)).toContain('# 1 row\n');
   });
 
   it('gives up on a payload that is not a data preview', () => {
@@ -136,7 +136,22 @@ describe('formatDataPreview', () => {
     // count, so "1 rows returned, 0 total" used to read as a contradiction.
     const formatted = formatDataPreview({ columns: ['ZEILEN'], rows: [['0']], totalRows: 0 });
 
-    expect(formatted).toBe(['# 1 rows', 'ZEILEN', '0'].join('\n'));
+    expect(formatted).toBe(['# 1 row', 'ZEILEN', '0'].join('\n'));
+  });
+
+  it('says one row for a single aggregate, whatever SAP counts beneath it', () => {
+    const one = { columns: ['ANZAHL'], rows: [['253']], totalRows: 253 };
+
+    expect(
+      formatDataPreview({
+        ...one,
+        executedQuery: 'SELECT COUNT( DISTINCT LAND1 ) AS ANZAHL FROM T005T INTO @LS_RESULT .',
+      }),
+    ).toContain('# 1 row\n');
+    // With GROUP BY the total is the number of groups, and says there are more.
+    expect(
+      formatDataPreview({ ...one, executedQuery: 'SELECT SPRAS, COUNT( * ) AS ANZAHL FROM T005T GROUP BY SPRAS' }),
+    ).toContain('# 1 of 253 rows');
   });
 
   it('omits the total when it merely repeats the row count', () => {

@@ -90,6 +90,8 @@ function csvCell(value: string): string {
   return /[",\n\r]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
+const AGGREGATE = /\b(?:COUNT|SUM|AVG|MIN|MAX)\s*\(/iu;
+
 /** Renders the result as CSV with a short header, a fraction of the XML's size. */
 export function formatDataPreview(result: DataPreviewResult): string {
   const lines: string[] = [];
@@ -98,11 +100,17 @@ export function formatDataPreview(result: DataPreviewResult): string {
   // The total is only worth stating when it means "there is more than you got".
   // For an aggregate SAP reports the underlying match count, which is often
   // smaller than the one result row and then reads as a contradiction.
-  const hasMore = result.totalRows !== undefined && result.totalRows > returned;
+  // For an aggregate without GROUP BY it reports the rows that went into the one row of the result, which then reads as "1 of 253".
+  const oneAggregate =
+    returned === 1 &&
+    AGGREGATE.test(result.executedQuery ?? '') &&
+    !/\bGROUP\s+BY\b/iu.test(result.executedQuery ?? '');
+  const hasMore = result.totalRows !== undefined && result.totalRows > returned && !oneAggregate;
   // The execution time lets the caller judge before the next attempt whether
   // a query needs a tighter filter - it was asked for by exactly that reader.
   const took = result.executionTimeMs === undefined ? '' : ` (db time ${result.executionTimeMs} ms)`;
-  lines.push(hasMore ? `# ${returned} of ${result.totalRows} rows${took}` : `# ${returned} rows${took}`);
+  const rows = returned === 1 ? '1 row' : `${returned} rows`;
+  lines.push(hasMore ? `# ${returned} of ${result.totalRows} rows${took}` : `# ${rows}${took}`);
   lines.push(result.columns.map(csvCell).join(','));
   if (returned === 0) {
     lines.push('(no rows)');

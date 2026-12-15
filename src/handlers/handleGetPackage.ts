@@ -5,12 +5,10 @@ import type { SapConnection } from '../connection/SapConnection.js';
 import { unrecognized } from '../lib/adtXml.js';
 import { return_error, return_text, type ToolResult } from '../lib/result.js';
 
-/** How many types the header counts. */
-const COUNTED_TYPES = 12;
-
 /**
  * One line per object: type, name and description.
  * The header states the total and the count per type whether the list is cut or not, so that nobody asks for a thousand objects to count them.
+ * Every type is counted: a package can hold more objects than the list may show, and the count of a rare type is then to be had nowhere else.
  */
 function formatPackage(
   name: string,
@@ -25,8 +23,7 @@ function formatPackage(
   const counts = new Map<string, number>();
   for (const object of objects) counts.set(object.type, (counts.get(object.type) ?? 0) + 1);
   const byCount = [...counts].toSorted((a, b) => b[1] - a[1]);
-  const named = byCount.slice(0, COUNTED_TYPES).map(([type, count]) => `${type} ${count}`);
-  if (byCount.length > COUNTED_TYPES) named.push(`${byCount.length - COUNTED_TYPES} more types`);
+  const named = byCount.map(([type, count]) => `${type} ${count}`);
   const total = `${objects.length} ${objects.length === 1 ? 'object' : 'objects'}`;
   const cut = shown.length < objects.length ? `, showing the first ${shown.length}` : '';
   return [`${name.toUpperCase()}: ${total}${cut}. By type: ${named.join(', ')}.`, ...lines].join('\n');
