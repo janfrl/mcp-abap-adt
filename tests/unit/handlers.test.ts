@@ -538,7 +538,7 @@ describe('GetWhereUsed', () => {
    * 1432 entries were grouping nodes - which a model reading the unfiltered
    * list counts as callers.
    */
-  it('drops grouping nodes and says how many', async () => {
+  it('drops grouping nodes', async () => {
     const withGroupingNode =
       '<usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences" ' +
       'xmlns:adtcore="http://www.sap.com/adt/core">' +
@@ -565,7 +565,7 @@ describe('GetWhereUsed', () => {
 
     expect(textOf(result)).toBe(
       [
-        '1 usages, not counting 1 grouping nodes such as packages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
+        '1 usages (paths below /sap/bc/adt/; gradeDirect,includeProductive unless marked):',
         'PROG/P ZCALLER1 (ZPKG1) [used]: programs/programs/ZCALLER1',
       ].join('\n'),
     );
@@ -683,6 +683,25 @@ describe('GetWhereUsed', () => {
     );
 
     expect(textOf(result)).toBe('No usages found.');
+  });
+
+  /** Were a system to leave the attribute off its real hits, every one of them would be dropped: the answer has to show that. */
+  it('says how many entries it dropped where none is left', async () => {
+    const onlyGroups =
+      '<usageReferences:usageReferenceResult xmlns:usageReferences="http://www.sap.com/adt/ris/usageReferences" ' +
+      'xmlns:adtcore="http://www.sap.com/adt/core"><usageReferences:referencedObjects>' +
+      '<usageReferences:referencedObject uri="/sap/bc/adt/packages/zpkg">' +
+      '<usageReferences:adtObject adtcore:name="ZPKG" adtcore:type="DEVC/K"/></usageReferences:referencedObject>' +
+      '<usageReferences:referencedObject uri="/sap/bc/adt/functions/groups/zfg">' +
+      '<usageReferences:adtObject adtcore:name="ZFG" adtcore:type="FUGR/F"/></usageReferences:referencedObject>' +
+      '</usageReferences:referencedObjects></usageReferences:usageReferenceResult>';
+
+    const { result } = await callHandler(
+      (c) => handleGetWhereUsed(c, { object_type: 'table', object_name: 'ZUNUSED' }),
+      () => ({ body: onlyGroups }),
+    );
+
+    expect(textOf(result)).toBe('No usages found. SAP listed 2 entries, all of them grouping nodes such as packages.');
   });
 
   it('falls back to the raw XML for an unrecognised response shape', async () => {

@@ -28,7 +28,7 @@ interface UsageReference {
 
 interface UsageResult {
   references: UsageReference[];
-  /** Grouping nodes dropped, reported so the filter stays auditable. */
+  /** Grouping nodes dropped, reported where nothing else is left, so that the filter stays auditable. */
   omitted: number;
 }
 
@@ -46,8 +46,9 @@ interface UsageResult {
  * a model reading the unfiltered list would count them as callers.
  *
  * `omitted` is carried out rather than discarded: were a system ever to leave
- * the attribute off a real hit, a silent filter would hide it, and a number
- * that suddenly matches the total is the visible symptom.
+ * the attribute off its real hits, a silent filter would hide them all.
+ * So an answer without any usage says how many entries it dropped.
+ * An answer with usages does not: two models read the second number as doubt about the first.
  */
 function parseUsageReferences(xml: string): UsageResult | undefined {
   let parsed: any;
@@ -114,12 +115,11 @@ function shortUri(uri: string): string {
 
 function formatUsageReferences(result: UsageResult, limit: number): string {
   const { references, omitted } = result;
-  const grouping = omitted > 0 ? ` ${omitted} grouping nodes such as packages are not usages.` : '';
+  const grouping = omitted > 0 ? ` SAP listed ${omitted} entries, all of them grouping nodes such as packages.` : '';
   if (references.length === 0) return `No usages found.${grouping}`;
 
   const shown = references.slice(0, limit);
   const counts = [`${references.length} usages`];
-  if (omitted > 0) counts.push(`not counting ${omitted} grouping nodes such as packages`);
   if (shown.length < references.length) counts.push(`showing the first ${shown.length}`);
 
   const lines = shown.map((r) => {
