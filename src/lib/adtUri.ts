@@ -31,3 +31,17 @@ export function uriFragmentFields(uri: string): Record<string, string> {
   }
   return fields;
 }
+
+/**
+ * The function group an ADT address lies in; undefined for an address outside any.
+ * A function module and an include of a group are reached through the group, which their names do not give away.
+ */
+export function functionGroupOf(uri: string): string | undefined {
+  const group = /\/functions\/groups\/([^#/?]+)\//u.exec(uri)?.[1];
+  if (!group) return undefined;
+  try {
+    return decodeURIComponent(group).toUpperCase();
+  } catch {
+    return group.toUpperCase();
+  }
+}

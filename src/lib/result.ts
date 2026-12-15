@@ -16,15 +16,12 @@ export function return_response(response: { data: string }): ToolResult {
   return return_text(response.data);
 }
 
-export function return_error(error: unknown): ToolResult {
-  // ADT puts a readable explanation in the error body; prefer it over the
-  // generic status line.
-  const text =
-    error instanceof AdtHttpError
-      ? (adtExceptionText(error.body, error.status) ?? (error.body || error.message))
-      : error instanceof Error
-        ? error.message
-        : String(error);
+/** What went wrong, in the words worth showing: ADT puts a readable explanation in the error body, which says more than the status line. */
+export function errorText(error: unknown): string {
+  if (error instanceof AdtHttpError) return adtExceptionText(error.body, error.status) ?? (error.body || error.message);
+  return error instanceof Error ? error.message : String(error);
+}
 
-  return { isError: true, content: [{ type: 'text', text: `Error: ${text}` }] };
+export function return_error(error: unknown): ToolResult {
+  return { isError: true, content: [{ type: 'text', text: `Error: ${errorText(error)}` }] };
 }

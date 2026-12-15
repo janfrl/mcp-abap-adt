@@ -146,7 +146,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     'Retrieve the source code of an ABAP function module.',
     {
       function_name: z.string(),
-      function_group: z.string(),
+      function_group: z.string().optional().describe('Looked up when left out'),
     },
     handleGetFunction,
   ),

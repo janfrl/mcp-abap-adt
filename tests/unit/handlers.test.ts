@@ -176,42 +176,49 @@ describe('RAP endpoints missing on older systems', () => {
 });
 
 describe('GetTypeInfo', () => {
-  const domain = '<?xml version="1.0"?><doma:domain xmlns:doma="http://www.sap.com/dictionary/domain" name="ZD"/>';
-  const element = '<?xml version="1.0"?><blue:wbobj xmlns:blue="http://www.sap.com/wbobj/dictionary/dtel" name="ZD"/>';
   const missing = { status: 404, body: 'No suitable resource found' };
 
   it('returns the domain and the data element where one name is both', async () => {
     const { result, calls } = await callHandler(
-      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
-      (call) => ({ body: call.url.pathname.includes('/domains/') ? domain : element }),
+      (c) => handleGetTypeInfo(c, { type_name: 'zd' }),
+      (call) => ({ body: isDomain(call) ? DOMAIN_XML : DATA_ELEMENT_XML }),
     );
 
     expect(result.isError).toBe(false);
-    expect(textOf(result)).toBe('<doma:domain name="ZD"/>\n<blue:wbobj name="ZD"/>');
+    expect(textOf(result)).toBe(`${DOMAIN_TEXT}\n\n${DATA_ELEMENT_TEXT}`);
     expect(calls.map((call) => call.url.pathname)).toEqual([
-      '/sap/bc/adt/ddic/domains/ZD',
-      '/sap/bc/adt/ddic/dataelements/ZD',
+      '/sap/bc/adt/ddic/domains/zd',
+      '/sap/bc/adt/ddic/dataelements/zd',
     ]);
   });
 
-  it('returns a domain that no data element is named after', async () => {
+  it('says that no data element has the name of a domain', async () => {
     const { result } = await callHandler(
-      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
-      (call) => (call.url.pathname.includes('/domains/') ? { body: domain } : missing),
+      (c) => handleGetTypeInfo(c, { type_name: 'zd' }),
+      (call) => (isDomain(call) ? { body: DOMAIN_XML } : missing),
     );
 
     expect(result.isError).toBe(false);
-    expect(textOf(result)).toBe('<doma:domain name="ZD"/>');
+    expect(textOf(result)).toBe(`${DOMAIN_TEXT}\nNo data element is named ZD.`);
   });
 
-  it('returns a data element that no domain is named after', async () => {
+  it('says that no domain has the name of a data element', async () => {
     const { result } = await callHandler(
       (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
-      (call) => (call.url.pathname.includes('/domains/') ? missing : { body: element }),
+      (call) => (isDomain(call) ? missing : { body: DATA_ELEMENT_XML }),
+    );
+
+    expect(textOf(result)).toBe(`${DATA_ELEMENT_TEXT}\nNo domain is named ZD.`);
+  });
+
+  it('says why one of the two could not be read', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
+      (call) => (isDomain(call) ? { body: DOMAIN_XML } : { status: 403, body: 'No authorization' }),
     );
 
     expect(result.isError).toBe(false);
-    expect(textOf(result)).toBe('<blue:wbobj name="ZD"/>');
+    expect(textOf(result)).toBe(`${DOMAIN_TEXT}\nThe data element could not be read: No authorization`);
   });
 
   it('says that the name is neither', async () => {
@@ -227,11 +234,21 @@ describe('GetTypeInfo', () => {
   it('reports a failure that is not about the name', async () => {
     const { result } = await callHandler(
       (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
-      (call) => (call.url.pathname.includes('/domains/') ? missing : { status: 403, body: 'No authorization' }),
+      (call) => (isDomain(call) ? missing : { status: 403, body: 'No authorization' }),
     );
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toBe('Error: No authorization');
+  });
+
+  it('keeps the XML of an answer it does not recognise', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTypeInfo(c, { type_name: 'ZD' }),
+      (call) =>
+        isDomain(call) ? { body: '<?xml version="1.0"?><x:other xmlns:x="urn:x"><x:a>1</x:a></x:other>' } : missing,
+    );
+
+    expect(textOf(result)).toBe('<x:other><x:a>1</x:a></x:other>\nNo data element is named ZD.');
   });
 });
 
@@ -1274,6 +1291,20 @@ describe('SearchObject', () => {
     expect(textOf(result)).toContain('2 objects, the limit asked for; there may be more:');
   });
 
+  it('names the function group of a function module, without which it cannot be read', async () => {
+    const body =
+      '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+      '<adtcore:objectReference adtcore:uri="/sap/bc/adt/functions/groups/%2fdmo%2ffg/fmodules/%2fdmo%2ffm" ' +
+      'adtcore:type="FUGR/FF" adtcore:name="/DMO/FM" adtcore:packageName="/DMO/PKG" adtcore:description="A module"/>' +
+      '</adtcore:objectReferences>';
+    const { result } = await callHandler(
+      (c) => handleSearchObject(c, { query: '/DMO/F*' }),
+      () => ({ body }),
+    );
+
+    expect(textOf(result)).toBe('1 object:\nFUGR/FF /DMO/FM (/DMO/PKG, function group /DMO/FG)  A module');
+  });
+
   it('says that nothing matches', async () => {
     const { result } = await callHandler(
       (c) => handleSearchObject(c, { query: 'ZNOTHING*' }),
@@ -1282,6 +1313,37 @@ describe('SearchObject', () => {
 
     expect(result.isError).toBe(false);
     expect(textOf(result)).toBe('No object matches "ZNOTHING*".');
+  });
+});
+
+describe('GetFunction', () => {
+  const found =
+    '<adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">' +
+    '<adtcore:objectReference adtcore:uri="/sap/bc/adt/functions/groups/zfg2/fmodules/z_fm_other" adtcore:type="FUGR/FF" adtcore:name="Z_FM_OTHER"/>' +
+    '<adtcore:objectReference adtcore:uri="/sap/bc/adt/functions/groups/zfg/fmodules/z_fm" adtcore:type="FUGR/FF" adtcore:name="Z_FM"/>' +
+    '</adtcore:objectReferences>';
+
+  it('looks the function group up where it is left out', async () => {
+    const { result, calls } = await callHandler(
+      (c) => handleGetFunction(c, { function_name: 'z_fm' }),
+      (call) => ({ body: call.url.pathname.endsWith('/search') ? found : 'FUNCTION z_fm.' }),
+    );
+
+    expect(textOf(result)).toBe('FUNCTION z_fm.');
+    expect(calls[0].url.searchParams.get('query')).toBe('z_fm');
+    expect(calls[0].url.searchParams.get('objectType')).toBe('FUGR/FF');
+    expect(calls[1].url.pathname).toBe('/sap/bc/adt/functions/groups/ZFG/fmodules/z_fm/source/main');
+  });
+
+  it('says that no function module has the name', async () => {
+    const { result, calls } = await callHandler(
+      (c) => handleGetFunction(c, { function_name: 'z_none' }),
+      () => ({ body: found }),
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Error: No function module is named Z_NONE.');
   });
 });
 
@@ -1318,22 +1380,42 @@ describe('what an answer leaves out', () => {
     expect(textOf(result)).toBe('Error: boom');
   });
 
-  it('drops links and namespace declarations from a transaction, and nothing else', async () => {
+  it('describes a transaction in lines, with each facet as a path', async () => {
     const body =
       '<?xml version="1.0" encoding="utf-8"?><opr:objectProperties xmlns:opr="http://www.sap.com/adt/ris/objectProperties">' +
       '<opr:object text="ABAP Editor" name="SE38" package="SEDT" type="TRAN/T">' +
       '<atom:link href="/sap/bc/adt/vit/wb/object_type/trant/object_name/SE38" rel="http://www.sap.com/adt/relations/objects" ' +
       'xmlns:atom="http://www.w3.org/2005/Atom"/></opr:object>' +
-      '<opr:property facet="PACKAGE" name="SEDT" text="Program editor"/></opr:objectProperties>';
-    const { result } = await callHandler(
-      (c) => handleGetTransaction(c, { transaction_name: 'SE38' }),
+      '<opr:property facet="APPL" name="BC" text="Basis Components" hasChildrenOfSameFacet="true"/>' +
+      '<opr:property facet="APPL" name="BC-DWB" text="ABAP Workbench"/>' +
+      '<opr:property facet="PACKAGE" name="BASIS" text="BASIS Structure Package" hasChildrenOfSameFacet="true"/>' +
+      '<opr:property facet="PACKAGE" name="SEDT"/>' +
+      '<opr:property facet="OTHER" name="X" text="Something new"/></opr:objectProperties>';
+    const { result, calls } = await callHandler(
+      (c) => handleGetTransaction(c, { transaction_name: 'se38' }),
       () => ({ body }),
     );
 
+    // SAP takes a lower-case code for an unknown one.
+    expect(calls[0].url.searchParams.get('uri')).toBe('/sap/bc/adt/vit/wb/object_type/trant/object_name/SE38');
     expect(textOf(result)).toBe(
-      '<opr:objectProperties><opr:object text="ABAP Editor" name="SE38" package="SEDT" type="TRAN/T"></opr:object>' +
-        '<opr:property facet="PACKAGE" name="SEDT" text="Program editor"/></opr:objectProperties>',
+      [
+        'SE38 (TRAN/T): ABAP Editor',
+        'Application component: BC (Basis Components) > BC-DWB (ABAP Workbench)',
+        'Package: BASIS (BASIS Structure Package) > SEDT',
+        'OTHER: X (Something new)',
+      ].join('\n'),
     );
+  });
+
+  it('says that a transaction does not exist, where SAP speaks of semantic errors', async () => {
+    const { result } = await callHandler(
+      (c) => handleGetTransaction(c, { transaction_name: 'zz_nope' }),
+      () => ({ status: 422, body: adtException('Request was well formed but contained semantic errors') }),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Error: No transaction is named ZZ_NOPE.');
   });
 });
 
@@ -1376,4 +1458,54 @@ function adtException(message: string): string {
     `<namespace id="com.sap.adt"/><type id="ExceptionResourceNotFound"/><message lang="EN">${message}</message>` +
     `<localizedMessage lang="EN">${message}</localizedMessage><properties><entry key="T100KEY-NO">002</entry></properties></exc:exception>`
   );
+}
+
+/** A domain with what the lines have to get right: padded numbers, a switch that is off, a reference, fixed values and a field unknown to the code. */
+const DOMAIN_XML =
+  '<?xml version="1.0"?><doma:domain xmlns:doma="http://www.sap.com/dictionary/domain" xmlns:adtcore="http://www.sap.com/adt/core" ' +
+  'adtcore:name="ZD" adtcore:description="A flag" adtcore:version="active">' +
+  '<atom:link xmlns:atom="http://www.w3.org/2005/Atom" href="versions"/><adtcore:packageRef adtcore:name="ZPKG"/><doma:content>' +
+  '<doma:typeInformation><doma:datatype>NUMC</doma:datatype><doma:length>000002</doma:length><doma:decimals>000000</doma:decimals></doma:typeInformation>' +
+  '<doma:outputInformation><doma:conversionExit/><doma:lowercase>false</doma:lowercase><doma:newSwitch>true</doma:newSwitch></doma:outputInformation>' +
+  '<doma:valueInformation><doma:valueTableRef adtcore:name="ZTAB"/><doma:fixValues>' +
+  '<doma:fixValue><doma:position>0001</doma:position><doma:low>01</doma:low><doma:high/><doma:text>First</doma:text></doma:fixValue>' +
+  '<doma:fixValue><doma:position>0002</doma:position><doma:low>10</doma:low><doma:high>20</doma:high><doma:text>Range</doma:text></doma:fixValue>' +
+  '<doma:fixValue><doma:position>0003</doma:position><doma:low/><doma:high/><doma:text>Blank</doma:text></doma:fixValue>' +
+  '</doma:fixValues></doma:valueInformation></doma:content></doma:domain>';
+
+const DOMAIN_TEXT = [
+  'Domain ZD: A flag (package ZPKG)',
+  'typeInformation:',
+  '  datatype: NUMC',
+  '  length: 2',
+  '  decimals: 0',
+  'outputInformation:',
+  '  newSwitch: true',
+  'valueInformation:',
+  '  valueTableRef: ZTAB',
+  '  fixValues:',
+  '    "01": First',
+  '    "10".."20": Range',
+  '    "": Blank',
+].join('\n');
+
+/** A data element that is not active, with a label that only looks like a padded number. */
+const DATA_ELEMENT_XML =
+  '<?xml version="1.0"?><blue:wbobj xmlns:blue="http://www.sap.com/wbobj/dictionary/dtel" xmlns:adtcore="http://www.sap.com/adt/core" ' +
+  'adtcore:name="ZD" adtcore:description="Flag" adtcore:version="inactive"><adtcore:packageRef adtcore:name="ZPKG"/>' +
+  '<dtel:dataElement xmlns:dtel="http://www.sap.com/adt/dictionary/dataelements"><dtel:typeKind>domain</dtel:typeKind>' +
+  '<dtel:typeName>ZD</dtel:typeName><dtel:dataTypeLength>000002</dtel:dataTypeLength><dtel:shortFieldLabel>007</dtel:shortFieldLabel>' +
+  '<dtel:searchHelp/><dtel:changeDocument>false</dtel:changeDocument></dtel:dataElement></blue:wbobj>';
+
+const DATA_ELEMENT_TEXT = [
+  'Data element ZD: Flag (package ZPKG) [inactive]',
+  'typeKind: domain',
+  'typeName: ZD',
+  'dataTypeLength: 2',
+  'shortFieldLabel: 007',
+].join('\n');
+
+/** Whether a call asks for the domain, as against the data element of the same name. */
+function isDomain(call: RecordedCall): boolean {
+  return call.url.pathname.includes('/domains/');
 }

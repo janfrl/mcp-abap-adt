@@ -66,7 +66,9 @@ describe('tool surface', () => {
     const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
 
     expect(byName.GetProgram.inputSchema.required).toEqual(['program_name']);
-    expect(byName.GetFunction.inputSchema.required).toEqual(['function_name', 'function_group']);
+    // The function group may still be given, and is looked up when it is not.
+    expect(byName.GetFunction.inputSchema.required).toEqual(['function_name']);
+    expect(byName.GetFunction.inputSchema.properties).toHaveProperty('function_group');
     // max_rows has a default, so it must not be required.
     expect(byName.GetTableContents.inputSchema.required).toEqual(['table_name']);
   });
